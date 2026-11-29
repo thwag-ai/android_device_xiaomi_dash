@@ -5,7 +5,6 @@
 
 package com.xiaomi.settings.light
 
-import android.app.KeyguardManager
 import android.app.Service
 import android.app.AppOpsManager
 import android.content.BroadcastReceiver
@@ -13,11 +12,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.database.ContentObserver
-import android.graphics.Color
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
-import android.media.MediaMetadata
 import android.media.audiofx.Visualizer
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -28,18 +24,12 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.UserHandle
-import android.provider.Settings
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.preference.PreferenceManager
 import com.xiaomi.settings.touch.GameState
-import java.util.Arrays
 import java.util.concurrent.Executor
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -53,62 +43,37 @@ class LightService : Service() {
 
     companion object {
         private const val TAG = "LightService"
-        private val DEBUG = Log.isLoggable(TAG, Log.DEBUG)
 
-        // Beat detector, adapted from DashDazz's BandSignal. FFT magnitudes
-        // are signed 8-bit (AOSP Visualizer.cpp clamps to [-128,127] with 0
-        // at rest), so they run ~0..181 and no 128 offset is needed.
+        // Beat detector tuning. FFT magnitudes are signed 8-bit (AOSP
+        // Visualizer.cpp clamps each sample into [-128,127] with 0 at rest),
+        // so they run ~0..181 and no 128 offset is needed.
         //
-        // The onset gate is a rolling 1s average of the (peak-normalised)
-        // bass level, not a single decaying frame value. A kick that rises
-        // over several frames still clears it, and a quiet passage lowers it
-        // so the next kick registers. Auto-sensitivity nudges the threshold
-        // toward ~2 beats/second, and the refractory follows the detected
-        // tempo instead of being a fixed number.
-        private const val FFT_MAG_MAX = 181f
-        // Kick band. The onset uses positive spectral flux inside this
-        // range, so sustained bass and vocals do not count as beats.
-        private const val KICK_LOW_HZ = 35f
-        private const val KICK_HIGH_HZ = 180f
-        private const val KICK_CENTER_HZ = 80f
-        private const val KICK_HALF_WIDTH_HZ = 100f
-        private const val BEAT_WINDOW_MS = 1000L
-        private const val BEAT_GATE_FLOOR = 0.12f
-        private const val PEAK_FLOOR = 0.04f
-        private const val PEAK_TAU_MS = 9000f
-        private const val MIN_REFRACTORY_MS = 150L
-        private const val MAX_REFRACTORY_MS = 430L
-        private const val AUTO_CONTROL_MS = 2000L
-        private const val AUTO_WINDOW_MS = 4000L
-        private const val AUTO_TARGET_BPS_MIN = 1.2f
-        private const val AUTO_TARGET_BPS_MAX = 3.5f
-        private const val AUTO_STEP = 0.08f
-        private const val THRESHOLD_MIN = 1.05f
-        private const val THRESHOLD_MAX = 1.6f
-        // Bass energy -> brightness. Leave headroom for the beat spike:
-        // a smooth level at the ceiling makes onsets invisible.
-        private const val BRIGHT_GAIN = 0.55f
-        // Time-based smoothing: the capture rate can vary between devices,
-        // so a fixed per-frame factor made the pulse faster or slower with
-        // the frame rate. These are tau values in milliseconds.
-        private const val ATTACK_MS = 40f
-        private const val RELEASE_MS = 260f
+        // Onset is peak-relative rather than floor-relative. The old build
+        // compared against an adaptive floor that moved up at 0.25/frame,
+        // so the bar tracked the music and only a 1.15x overshoot was needed -
+        // compressed pop (low crest factor, which is what YouTube Music and
+        // friends stream) crossed it almost continuously. That pinned the
+        // strip at max and flickered instead of tracking beats.
+        //
+        // A fast-attack/slow-decay peak envelope against a fixed ratio
+        // locks onto discrete kicks, and the refractory window stops one
+        // kick being counted as several.
+        private const val ONSET_FLOOR = 6f
+        private const val ONSET_RATIO = 1.35f
+        private const val PEAK_DECAY = 0.12f
+        private const val ONSET_REFRACTORY_MS = 130L
+        // Bass energy -> brightness. This is the primary feel knob: the
+        // visualizer now spans the driver's full 0..255 instead of 0..80, so
+        // gain has to make up the ~3x or quiet passages sit almost black.
+        // Raise it to punch harder, lower it if loud tracks clip at the top.
+        private const val BRIGHT_GAIN = 2.0f
+        private const val ATTACK = 0.55f
+        private const val RELEASE = 0.06f
+        // Beat contribution: a decaying spike layered over the smoothed
+        // level, so a hit reads as a punch rather than a jump to the ceiling.
         private const val BEAT_FLASH = 0.45f
-        private const val BEAT_FLASH_DECAY_MS = 260f
+        private const val BEAT_FLASH_DECAY = 0.86f
         private const val VISUALIZER_MAX = 255f
-        // Gradient colour: each onset advances the target hue, then the
-        // rendered hue eases toward it instead of jumping.
-        private const val BEAT_HUE_STEP = 45f
-        private const val BEAT_HUE_TAU_MS = 220f
-        // Track skips and lockscreen transport changes briefly leave the
-        // controller in BUFFERING/IDLE. Do not tear the visualizer down on
-        // that blip; confirm the stop after this grace period.
-        private const val MUSIC_STOP_GRACE_MS = 4000L
-        // If the global Visualizer goes silent without releasing, restart it.
-        private const val VIZ_STALE_MS = 2500L
-        private const val PULSE_RESTART_DELAY_MS = 1500L
-        private const val PULSE_RESTART_SLOW_DELAY_MS = 15000L
-        private const val PULSE_RESTART_MAX_ATTEMPTS = 6
 
         fun isEnabled(context: Context): Boolean =
             androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
@@ -125,7 +90,6 @@ class LightService : Service() {
     private var telephonyManager: TelephonyManager? = null
     private var audioManager: AudioManager? = null
     private var cameraManager: CameraManager? = null
-    @Volatile private var keyguardManager: KeyguardManager? = null
     private lateinit var sharedPreferences: SharedPreferences
     private var mediaSessionManager: MediaSessionManager? = null
 
@@ -134,8 +98,6 @@ class LightService : Service() {
     @Volatile private var isCameraActive = false
     @Volatile private var isMusicActive = false
     @Volatile private var isGameModeActive = false
-    @Volatile private var musicStopPending = false
-    @Volatile private var lastFftMs = 0L
     @Volatile private var isCharging = false
     @Volatile private var batteryPct = -1f
     @Volatile private var isServiceRunning = false
@@ -157,7 +119,7 @@ class LightService : Service() {
     private val activeCameras = mutableSetOf<String>()
 
     private var visualizer: Visualizer? = null
-    @Volatile private var isVisualizerActive = false
+    private var isVisualizerActive = false
 
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -174,152 +136,25 @@ class LightService : Service() {
         }
     }
 
-    private val musicStopConfirm = Runnable {
-        musicStopPending = false
-        if (isMusicPlayingNow(null)) return@Runnable
-        if (isMusicActive) {
-            Log.i(TAG, "checkMusicState: music stayed stopped after grace")
-            isMusicActive = false
-            pulseYielded = false
-            ledHandler?.removeCallbacks(pulseRestartRunnable)
-            postUpdateLedState()
-        }
-    }
-
     /**
-     * Effects that outrank notifications in [updateLedState]. Keyed off the
-     * framework state rather than [isVisualizerActive]: during the moment
-     * playback starts the visualizer is not up yet, and testing it would let
-     * a notification steal the strip instead of being queued. Game mode
-     * counts even when it is a static effect (no music), not just the beat.
+     * True when rhythmic mode (music or game beat) claims the strip.
+     *
+     * Mirrors the conditions in [updateLedState] rather than testing
+     * [isVisualizerActive]: during the moment playback starts the visualizer
+     * is not up yet, and keying off it would let a notification arriving in
+     * that window steal the LED instead of queueing.
+     *
+     * A notification landing while this holds is deferred rather than
+     * tearing the visualizer down: stopping it also released the Visualizer
+     * and reset the detector, so the strip went dark and then re-synced late
+     * from a cold noise floor when playback ended.
      */
-    private fun gameOwnsLed(): Boolean =
-        isGameModeActive && sharedPreferences.getBoolean("light_game_mode_enable", false)
-
-    private fun musicOwnsLed(): Boolean =
-        isMusicActive && sharedPreferences.getBoolean("light_music_enable", false)
-
-    /**
-     * SystemUI Pulse only exists on the lockscreen. The LED and Pulse can
-     * share the lockscreen until the player session changes; transitions
-     * yield the global Visualizer through [yieldToPulseForTransition].
-     */
-    private fun pulseOwnsVisualizer(): Boolean {
-        // KeyguardManager may not be published yet when the persistent parts
-        // process starts at locked boot; resolve it lazily.
-        if (keyguardManager == null) {
-            keyguardManager = getSystemService(KeyguardManager::class.java)
-            if (keyguardManager != null) Log.i(TAG, "KeyguardManager resolved lazily")
-        }
-        keyguardManager?.let { registerKeyguardListener(it) }
-        val locked = keyguardManager?.isKeyguardLocked == true
-        val enabled =
-            Settings.Secure.getIntForUser(
-                contentResolver,
-                "lockscreen_pulse_enabled",
-                0,
-                UserHandle.USER_CURRENT,
-            ) != 0
-        if (DEBUG) Log.d(TAG, "pulseOwns: locked=$locked enabled=$enabled")
-        return locked && enabled
+    private fun rhythmicOwnsLed(): Boolean {
+        if (isGameModeActive && sharedPreferences.getBoolean("light_game_mode_enable", false) &&
+            audioManager?.isMusicActive == true
+        ) return true
+        return isMusicActive && sharedPreferences.getBoolean("light_music_enable", false)
     }
-
-    private fun registerKeyguardListener(km: KeyguardManager) {
-        if (keyguardListenerRegistered) return
-        keyguardListenerRegistered =
-            runCatching {
-                km.addKeyguardLockedStateListener(mainExecutor, keyguardListener)
-            }.isSuccess
-    }
-
-    // Set once the LED has handed the global Visualizer to Pulse during a
-    // track transition. Cleared only after our visualizer is running again.
-    @Volatile private var pulseYielded = false
-    @Volatile private var keyguardListenerRegistered = false
-    @Volatile private var pulseRestartAttempts = 0
-
-    private val pulseRestartRunnable =
-        object : Runnable {
-            override fun run() {
-                if (!pulseYielded) return
-                // Still on the lockscreen and the new track has not started:
-                // keep the effect with Pulse; the PLAYING callback re-arms us.
-                if (pulseOwnsVisualizer() && !isMusicPlayingNow(null)) return
-                if (isVisualizerActive) {
-                    pulseYielded = false
-                    pulseRestartAttempts = 0
-                    return
-                }
-                Log.i(TAG, "Music up again, reclaiming LED visualizer")
-                updateLedState()
-                if (isVisualizerActive) {
-                    pulseYielded = false
-                    pulseRestartAttempts = 0
-                    Log.i(TAG, "LED visualizer reclaimed")
-                } else {
-                    pulseRestartAttempts++
-                    if (pulseRestartAttempts == PULSE_RESTART_MAX_ATTEMPTS) {
-                        Log.w(TAG, "LED visualizer still held by Pulse; backing off")
-                    }
-                    // Keep trying even while Pulse holds the effect: it may
-                    // let go mid-track without a playback event.
-                    val delay =
-                        if (pulseRestartAttempts >= PULSE_RESTART_MAX_ATTEMPTS &&
-                            pulseOwnsVisualizer()
-                        ) {
-                            PULSE_RESTART_SLOW_DELAY_MS
-                        } else {
-                            PULSE_RESTART_DELAY_MS
-                        }
-                    ledHandler?.postDelayed(this, delay)
-                }
-            }
-        }
-
-    private fun schedulePulseRestart() {
-        if (!pulseYielded) return
-        ledHandler?.removeCallbacks(pulseRestartRunnable)
-        ledHandler?.postDelayed(pulseRestartRunnable, PULSE_RESTART_DELAY_MS)
-    }
-
-    /**
-     * On the lockscreen Pulse and the LED can run side by side until the
-     * player session changes. Release the global Visualizer for the skip,
-     * let Pulse re-attach, then reclaim it once the new track is playing.
-     */
-    private fun yieldToPulseForTransition() {
-        if (!pulseOwnsVisualizer()) return
-        pulseYielded = true
-        pulseRestartAttempts = 0
-        ledHandler?.post {
-            if (isVisualizerActive || visualizer != null) {
-                Log.i(TAG, "Track transition: yielding LED visualizer to Pulse")
-                stopVisualizer()
-                LedManager.turnOff()
-            }
-            schedulePulseRestart()
-        }
-    }
-
-    /** Keyguard is gone or Pulse was disabled: reclaim without waiting. */
-    private fun reclaimFromPulse() {
-        if (!pulseYielded) return
-        pulseRestartAttempts = 0
-        ledHandler?.removeCallbacks(pulseRestartRunnable)
-        ledHandler?.post(pulseRestartRunnable)
-    }
-
-    private val keyguardListener =
-        KeyguardManager.KeyguardLockedStateListener { locked ->
-            if (!locked) reclaimFromPulse()
-        }
-
-    private val pulseSettingObserver =
-        object : ContentObserver(mainHandler) {
-            override fun onChange(selfChange: Boolean) {
-                if (!pulseOwnsVisualizer()) reclaimFromPulse()
-            }
-        }
 
     /**
      * Owns the 5s pulse window and the wakelock for an *actively shown*
@@ -342,7 +177,6 @@ class LightService : Service() {
     private var ledHandler: Handler? = null
 
     private val activeMediaControllers = mutableListOf<MediaController>()
-    private val mediaControllersLock = Any()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -509,20 +343,7 @@ class LightService : Service() {
     private val mediaControllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             Log.i(TAG, "MediaController.Callback: onPlaybackStateChanged state=${state?.state}")
-            if (state?.state == PlaybackState.STATE_PLAYING) {
-                if (pulseYielded) {
-                    pulseRestartAttempts = 0
-                    schedulePulseRestart()
-                }
-            } else if (pulseOwnsVisualizer()) {
-                yieldToPulseForTransition()
-            }
             checkMusicState()
-        }
-
-        override fun onMetadataChanged(metadata: MediaMetadata?) {
-            Log.i(TAG, "MediaController.Callback: onMetadataChanged")
-            if (pulseOwnsVisualizer()) yieldToPulseForTransition()
         }
     }
 
@@ -532,20 +353,16 @@ class LightService : Service() {
     }
 
     private fun updateMediaControllers(controllers: List<MediaController>?) {
-        // Swap the list under the lock, then touch the binders outside it.
-        val old = synchronized(mediaControllersLock) {
-            val copy = activeMediaControllers.toList()
-            activeMediaControllers.clear()
-            copy
+        // unregister from old
+        for (controller in activeMediaControllers) {
+            controller.unregisterCallback(mediaControllerCallback)
         }
-        for (controller in old) {
-            runCatching { controller.unregisterCallback(mediaControllerCallback) }
-        }
+        activeMediaControllers.clear()
+
+        // register to new
         controllers?.forEach { controller ->
-            runCatching { controller.registerCallback(mediaControllerCallback) }
-        }
-        synchronized(mediaControllersLock) {
-            if (controllers != null) activeMediaControllers.addAll(controllers)
+            controller.registerCallback(mediaControllerCallback)
+            activeMediaControllers.add(controller)
         }
         checkMusicState()
     }
@@ -559,17 +376,26 @@ class LightService : Service() {
      * up. The periodic poller passes its own lookup so a tick costs one
      * `getTasks` binder call instead of two.
      */
-    private fun isMusicPlayingNow(foreground: String?): Boolean {
+    private fun checkMusicState(foreground: String?) {
+        val musicEnabled = sharedPreferences.getBoolean("light_music_enable", false)
+        if (!musicEnabled) {
+            if (isMusicActive) {
+                Log.i(TAG, "checkMusicState: Music disabled, but isMusicActive was true")
+                isMusicActive = false
+                postUpdateLedState()
+            }
+            return
+        }
+
         val musicApps = sharedPreferences.getStringSet("light_music_apps", emptySet<String>()) ?: emptySet()
-        val controllers = synchronized(mediaControllersLock) { activeMediaControllers.toList() }
 
         var controllerPlaying = false
         try {
-            for (controller in controllers) {
+            for (controller in activeMediaControllers) {
                 if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
                     if (musicApps.contains(controller.packageName)) {
                         controllerPlaying = true
-                        if (DEBUG) Log.d(TAG, "checkMusicState: playing from ${controller.packageName}")
+                        Log.i(TAG, "checkMusicState: Valid music playing from ${controller.packageName}")
                         break
                     }
                 }
@@ -582,42 +408,18 @@ class LightService : Service() {
         // registered) and, crucially, also clears a stuck-true when
         // playback stops — the old shape could only ever set true.
         var fallbackPlaying = false
-        if (!controllerPlaying && controllers.isEmpty() && audioManager?.isMusicActive == true) {
+        if (!controllerPlaying && activeMediaControllers.isEmpty() &&
+            audioManager?.isMusicActive == true
+        ) {
             val fg = foreground ?: GameState.focusedPackage(this)
             fallbackPlaying = fg != null && musicApps.contains(fg)
         }
-        return controllerPlaying || fallbackPlaying
-    }
 
-    private fun checkMusicState(foreground: String?) {
-        val musicEnabled = sharedPreferences.getBoolean("light_music_enable", false)
-        if (!musicEnabled) {
-            musicStopPending = false
-            pulseYielded = false
-            mainHandler.removeCallbacks(musicStopConfirm)
-            ledHandler?.removeCallbacks(pulseRestartRunnable)
-            if (isMusicActive) {
-                Log.i(TAG, "checkMusicState: Music disabled, but isMusicActive was true")
-                isMusicActive = false
-                postUpdateLedState()
-            }
-            return
-        }
-
-        if (isMusicPlayingNow(foreground)) {
-            musicStopPending = false
-            mainHandler.removeCallbacks(musicStopConfirm)
-            if (!isMusicActive) {
-                Log.i(TAG, "checkMusicState: isMusicActive changed from false to true")
-                isMusicActive = true
-                postUpdateLedState()
-            }
-        } else if (isMusicActive && !musicStopPending) {
-            // A track skip, seek or lockscreen transport change can briefly
-            // report IDLE/BUFFERING. Keep the visualizer alive until the
-            // grace period confirms that playback really stopped.
-            musicStopPending = true
-            mainHandler.postDelayed(musicStopConfirm, MUSIC_STOP_GRACE_MS)
+        val playing = controllerPlaying || fallbackPlaying
+        if (playing != isMusicActive) {
+            Log.i(TAG, "checkMusicState: isMusicActive changed from $isMusicActive to $playing")
+            isMusicActive = playing
+            postUpdateLedState()
         }
     }
 
@@ -671,16 +473,6 @@ class LightService : Service() {
         telephonyManager = getSystemService(TelephonyManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
         cameraManager = getSystemService(CameraManager::class.java)
-        keyguardManager = getSystemService(KeyguardManager::class.java)
-        keyguardManager?.let { registerKeyguardListener(it) }
-        runCatching {
-            contentResolver.registerContentObserver(
-                Settings.Secure.getUriFor("lockscreen_pulse_enabled"),
-                false,
-                pulseSettingObserver,
-                UserHandle.USER_CURRENT,
-            )
-        }.onFailure { Log.w(TAG, "Failed to observe Pulse setting", it) }
         mediaSessionManager = getSystemService(MediaSessionManager::class.java)
         wakeLock = getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LightService:NotificationPulse")
@@ -727,10 +519,10 @@ class LightService : Service() {
             // Rhythmic mode outranks notifications. Hold this one until the
             // strip is free instead of interrupting the beat; updateLedState
             // releases it as soon as playback stops.
-            notificationDeferred = gameOwnsLed() || musicOwnsLed()
+            notificationDeferred = rhythmicOwnsLed()
             if (notificationDeferred) {
                 isNotificationPulsing = true
-                Log.i(TAG, "Notification deferred: game/music mode active")
+                Log.i(TAG, "Notification deferred: rhythmic mode active")
             } else {
                 // Always refresh (not just on the false->true transition) so
                 // that dynamic notifications re-roll a fresh top/bottom color
@@ -752,9 +544,6 @@ class LightService : Service() {
         runCatching { appOpsManager?.stopWatchingActive(cameraOpListener) }
         unregisterReceiver(batteryReceiver)
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(prefListener)
-        runCatching { keyguardManager?.removeKeyguardLockedStateListener(keyguardListener) }
-        runCatching { contentResolver.unregisterContentObserver(pulseSettingObserver) }
-        keyguardListenerRegistered = false
 
         try {
             mediaSessionManager?.removeOnActiveSessionsChangedListener(activeSessionsListener)
@@ -870,35 +659,6 @@ class LightService : Service() {
             // Self-posts an LED update on change, so no stateChanged here.
             checkMusicState(foreground)
 
-            if (pulseYielded) {
-                val pulseOwns = pulseOwnsVisualizer()
-                val retryPending = ledHandler?.hasCallbacks(pulseRestartRunnable) == true
-                if (!pulseOwns || (isMusicPlayingNow(null) && !retryPending)) {
-                    // Keyguard gone, Pulse disabled, or playback resumed and
-                    // the ladder already gave up: reclaim now.
-                    if (!pulseOwns) pulseRestartAttempts = 0
-                    ledHandler?.removeCallbacks(pulseRestartRunnable)
-                    ledHandler?.post(pulseRestartRunnable)
-                }
-            }
-
-            // The global Visualizer can go silent after a track bypass or
-            // audio-route change without releasing. Restart it if FFT frames
-            // stop while rhythm should still own the strip.
-            val rhythmActive =
-                (gameOwnsLed() && audioManager?.isMusicActive == true) || musicOwnsLed()
-            if (!pulseYielded && rhythmActive &&
-                (!isVisualizerActive ||
-                    android.os.SystemClock.uptimeMillis() - lastFftMs > VIZ_STALE_MS)
-            ) {
-                Log.w(
-                    TAG,
-                    "Visualizer ${if (!isVisualizerActive) "inactive" else "stale"}, restarting",
-                )
-                stopVisualizer()
-                startVisualizer()
-            }
-
             if (stateChanged) {
                 updateLedState() // since this runnable runs on ledHandler
             }
@@ -907,108 +667,18 @@ class LightService : Service() {
         }
     }
 
+    private val availableColors = arrayOf("ff0000", "ff7f00", "ffff00", "00ff00", "00ffff", "0000ff", "800080")
+    private var lastColorChangeTime = 0L
     @Volatile private var lastBeatColorHex = ""
-    // Smooth gradient state: onsets move the target hue, every visualizer
-    // tick eases the current hue toward it. Reset per session.
-    @Volatile private var beatHue = 0f
-    @Volatile private var beatTargetHue = 0f
-    private var lastColorMs = 0L
 
-    /** Rolling window used as the beat baseline (DashDazz BeatDetector). */
-    private class BeatHistory(private val capacity: Int = 48) {
-        private val values = FloatArray(capacity)
-        private val times = LongArray(capacity)
-        private var index = 0
-        private var filled = false
-
-        @Synchronized
-        fun push(value: Float, nowMs: Long) {
-            values[index] = value
-            times[index] = nowMs
-            index = (index + 1) % capacity
-            if (index == 0) filled = true
-        }
-
-        @Synchronized
-        fun averageWithin(windowMs: Long, nowMs: Long): Float {
-            val total = if (filled) capacity else index
-            var sum = 0f
-            var count = 0
-            for (i in 0 until total) {
-                if (nowMs - times[i] <= windowMs) {
-                    sum += values[i]
-                    count++
-                }
-            }
-            return if (count == 0) 0f else sum / count
-        }
-
-        @Synchronized
-        fun reset() {
-            index = 0
-            filled = false
-            Arrays.fill(values, 0f)
-        }
-    }
-
-    private val beatHistory = BeatHistory()
-    private val beatTimes = LongArray(8)
-    private val beatGapScratch = FloatArray(7)
-    private var beatTimeIndex = 0
-    private var beatTimesSeen = 0
-    @Volatile private var beatThreshold = 1.18f
-    private var lastControlMs = 0L
-    private var peakNorm = PEAK_FLOOR
-    private var fluxPeak = PEAK_FLOOR
-    private var prevBass = 0f
-    private var lastFrameMs = 0L
-
+    // Beat detector state: peak-hold envelope (instant attack, slow decay)
+    // plus a smoothed level (fast attack, slow release). Reset per session.
+    @Volatile private var bassPeak = 0f
     @Volatile private var smoothLevel = 0f
     // Decaying spike on top of smoothLevel so a beat punches without
     // slamming brightness to maximum.
     @Volatile private var beatFlash = 0f
     @Volatile private var lastOnsetMs = 0L
-
-    @Synchronized
-    private fun recordBeat(nowMs: Long) {
-        beatTimes[beatTimeIndex] = nowMs
-        beatTimeIndex = (beatTimeIndex + 1) % beatTimes.size
-        beatTimesSeen++
-    }
-
-    /** Median interval between recent beats, for tempo-based refractory. */
-    @Synchronized
-    private fun medianBeatGap(): Float {
-        val count = minOf(beatTimesSeen, beatTimes.size)
-        if (count < 2) return 0f
-        val n = count - 1
-        for (i in 1 until count) {
-            val cur = beatTimes[(beatTimeIndex - count + i + beatTimes.size * 2) % beatTimes.size]
-            val prev = beatTimes[(beatTimeIndex - count + i - 1 + beatTimes.size * 2) % beatTimes.size]
-            beatGapScratch[i - 1] = (cur - prev).toFloat()
-        }
-        Arrays.sort(beatGapScratch, 0, n)
-        return beatGapScratch[n / 2]
-    }
-
-    @Synchronized
-    private fun maybeAdjustSensitivity(nowMs: Long) {
-        if (nowMs - lastControlMs < AUTO_CONTROL_MS) return
-        lastControlMs = nowMs
-        val count = minOf(beatTimesSeen, beatTimes.size)
-        var hits = 0
-        for (i in 0 until count) {
-            if (nowMs - beatTimes[i] <= AUTO_WINDOW_MS) hits++
-        }
-        val bps = hits / (AUTO_WINDOW_MS / 1000f)
-        beatThreshold = when {
-            bps < AUTO_TARGET_BPS_MIN ->
-                (beatThreshold * (1f - AUTO_STEP)).coerceAtLeast(THRESHOLD_MIN)
-            bps > AUTO_TARGET_BPS_MAX ->
-                (beatThreshold * (1f + AUTO_STEP)).coerceAtMost(THRESHOLD_MAX)
-            else -> beatThreshold
-        }
-    }
 
     // Visualizer color source: music pref by default, game pref while a
     // game is focused and audio is playing (game branch sets these).
@@ -1038,45 +708,30 @@ class LightService : Service() {
     @Volatile private var vizGeneration = 0
     @Volatile private var pendingVizGeneration = 0
 
-    /** Consume a latched onset atomically so a concurrent frame cannot steal it. */
-    @Synchronized
-    private fun consumeOnset(): Boolean {
-        val onset = pendingOnset
-        pendingOnset = false
-        return onset
-    }
-
     private val vizUpdate = Runnable {
         vizPending = false
         if (pendingVizGeneration != vizGeneration || !isVisualizerActive) return@Runnable
-        val onset = consumeOnset()
+        val onset = pendingOnset
         val brightness = pendingBrightness
         LedManager.setVisualizerActive()
-        val beatPref = if (beatUseGameColor) beatGameColorHex
-        else sharedPreferences.getString("light_music_color", "gradient") ?: "gradient"
-
-        if (beatPref == "gradient") {
-            // Beat-locked hue: an onset moves the target by a step, and every
-            // tick eases the rendered hue toward it over ~220 ms. The old
-            // path picked a random palette colour on each beat, which read as
-            // a hard jump.
+        // Hue follows beats, not a timer: color steps only on onsets
+        // (musical), at most ~7Hz. Clock and prefs stay out of the hot
+        // path otherwise.
+        if (onset) {
             val now = System.currentTimeMillis()
-            val dt = if (lastColorMs == 0L) 40f
-                     else (now - lastColorMs).coerceIn(1L, 200L).toFloat()
-            lastColorMs = now
-            if (onset) beatTargetHue = (beatTargetHue + BEAT_HUE_STEP) % 360f
-            val delta = ((beatTargetHue - beatHue + 540f) % 360f) - 180f
-            beatHue = (beatHue + delta * (1f - exp(-dt / BEAT_HUE_TAU_MS)) + 360f) % 360f
-            val hex = Integer.toHexString(
-                Color.HSVToColor(floatArrayOf(beatHue, 1f, 1f)) and 0xFFFFFF,
-            ).padStart(6, '0')
-            if (hex != lastBeatColorHex) {
-                LedManager.setVisualizerColor(hex)
-                lastBeatColorHex = hex
+            if (now - lastColorChangeTime > 150) {
+                val beatPref = if (beatUseGameColor) beatGameColorHex
+                else sharedPreferences.getString("light_music_color", "gradient")
+                    ?: "gradient"
+                val beatColor =
+                    if (beatPref == "gradient") availableColors.random()
+                    else beatPref
+                if (beatColor != lastBeatColorHex) {
+                    LedManager.setVisualizerColor(beatColor)
+                    lastBeatColorHex = beatColor
+                }
+                lastColorChangeTime = now
             }
-        } else if (beatPref != lastBeatColorHex) {
-            LedManager.setVisualizerColor(beatPref)
-            lastBeatColorHex = beatPref
         }
         LedManager.setVisualizerBrightness(brightness)
     }
@@ -1086,23 +741,10 @@ class LightService : Service() {
         Log.i(TAG, "startVisualizer")
         vizGeneration++
         lastBeatColorHex = ""
-        beatHue = 0f
-        beatTargetHue = 0f
-        lastColorMs = 0L
-        beatHistory.reset()
-        peakNorm = PEAK_FLOOR
-        fluxPeak = PEAK_FLOOR
-        prevBass = 0f
-        beatThreshold = 1.18f
-        beatTimesSeen = 0
-        beatTimeIndex = 0
-        lastControlMs = 0L
-        lastFrameMs = 0L
+        bassPeak = 0f
         smoothLevel = 0f
         beatFlash = 0f
         lastOnsetMs = 0L
-        pendingOnset = false
-        lastFftMs = android.os.SystemClock.uptimeMillis()
         try {
             visualizer = Visualizer(0)
             visualizer?.captureSize = Visualizer.getCaptureSizeRange()[1]
@@ -1110,82 +752,49 @@ class LightService : Service() {
                 override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
 
                 override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                    lastFftMs = android.os.SystemClock.uptimeMillis()
                     if (fft == null || fft.isEmpty()) return
 
-                    // Kick-band energy. Frequencies come from the real
-                    // capture rate, not fixed bin indexes, so the detector
-                    // is stable across capture sizes.
+                    // Bass energy. A kick concentrates in the lowest 2-4
+                    // bins, so a flat mean over a wider window just dilutes
+                    // the transient and reports onsets late. Taper the
+                    // weights instead of averaging flat.
                     val bins = fft.size / 2
-                    if (samplingRate <= 0) return
-                    // Visualizer reports samplingRate in milliHertz.
-                    val hzPerBin = (samplingRate / 1000f) / fft.size
+                    val bassBins = minOf(4, bins)
                     var bassSum = 0f
                     var wSum = 0f
-                    for (i in 0 until bins) {
-                        val hz = i * hzPerBin
-                        if (hz < KICK_LOW_HZ || hz > KICK_HIGH_HZ) continue
+                    for (i in 0 until bassBins) {
                         val re = fft[i * 2].toFloat()
                         val im = fft[i * 2 + 1].toFloat()
-                        // Taper away from the kick centre: the 60-100 Hz
-                        // thump must dominate upper-bass harmonics.
-                        val w = (1f - abs(hz - KICK_CENTER_HZ) / KICK_HALF_WIDTH_HZ)
-                            .coerceAtLeast(0.2f)
+                        val w = 1f - 0.15f * i
                         bassSum += sqrt(re * re + im * im) * w
                         wSum += w
                     }
                     val bass = if (wSum > 0f) bassSum / wSum else 0f
 
+                    // Onset: current energy clearly above the recent peak.
+                    // Compared against the envelope value from *before* this
+                    // frame is absorbed - otherwise the instant attack would
+                    // raise the bar past the very sample that crossed it.
+                    val prevPeak = bassPeak
+                    if (bass > prevPeak) bassPeak = bass
+                    else bassPeak += (bass - prevPeak) * PEAK_DECAY
+
                     val nowMs = android.os.SystemClock.uptimeMillis()
-                    val dtMs = if (lastFrameMs == 0L) 40f
-                               else (nowMs - lastFrameMs).coerceIn(1L, 200L).toFloat()
-                    lastFrameMs = nowMs
+                    val onset = bass > ONSET_FLOOR &&
+                            bass > prevPeak * ONSET_RATIO &&
+                            nowMs - lastOnsetMs > ONSET_REFRACTORY_MS
+                    if (onset) lastOnsetMs = nowMs
 
-                    // Positive flux is the attack of the kick; sustained
-                    // bass and vocals produce ~0.
-                    val flux = max(0f, bass - prevBass)
-                    prevBass = bass
-
-                    // Peak-normalise both so quiet tracks still register.
-                    peakNorm =
-                        max(peakNorm * exp(-dtMs / PEAK_TAU_MS), max(bass / FFT_MAG_MAX, PEAK_FLOOR))
-                    fluxPeak =
-                        max(fluxPeak * exp(-dtMs / PEAK_TAU_MS), max(flux / FFT_MAG_MAX, PEAK_FLOOR))
-                    val bassNorm = (bass / FFT_MAG_MAX / peakNorm).coerceIn(0f, 1f)
-                    val fluxNorm = (flux / FFT_MAG_MAX / fluxPeak).coerceIn(0f, 1f)
-
-                    // Rolling 1s baseline with auto-sensitivity, like DashDazz.
-                    val baseline = beatHistory.averageWithin(BEAT_WINDOW_MS, nowMs)
-                    beatHistory.push(fluxNorm, nowMs)
-                    maybeAdjustSensitivity(nowMs)
-                    val gate = max(baseline * beatThreshold, BEAT_GATE_FLOOR)
-
-                    val median = medianBeatGap()
-                    val refractory =
-                        if (median > 0f) (median * 0.42f).toLong()
-                            .coerceIn(MIN_REFRACTORY_MS, MAX_REFRACTORY_MS)
-                        else MIN_REFRACTORY_MS
-                    val onset = fluxNorm > gate && nowMs - lastOnsetMs >= refractory
-                    if (onset) {
-                        lastOnsetMs = nowMs
-                        recordBeat(nowMs)
-                        if (DEBUG) Log.d(TAG, "onset flux=$fluxNorm gate=$gate bass=$bassNorm")
-                    }
-
-                    // Level follows both the kick body and its attack. Fast
-                    // attack so kicks pop, slow release so it breathes.
-                    val level = (bassNorm * 0.7f + fluxNorm * 0.5f).coerceIn(0f, 1f)
-                    val target = (level * VISUALIZER_MAX * BRIGHT_GAIN).coerceIn(0f, VISUALIZER_MAX)
-                    val tau = if (target > smoothLevel) ATTACK_MS else RELEASE_MS
-                    smoothLevel += (target - smoothLevel) * (1f - exp(-dtMs / tau))
-                    beatFlash = if (onset) 1f else beatFlash * exp(-dtMs / BEAT_FLASH_DECAY_MS)
+                    // Level: fast attack so kicks pop, slow release so it
+                    // breathes instead of flickering.
+                    val target = (bass * BRIGHT_GAIN).coerceIn(0f, VISUALIZER_MAX)
+                    smoothLevel += (target - smoothLevel) * (if (target > smoothLevel) ATTACK else RELEASE)
+                    beatFlash = if (onset) 1f else beatFlash * BEAT_FLASH_DECAY
                     val brightness =
                         (smoothLevel + beatFlash * VISUALIZER_MAX * BEAT_FLASH)
                             .toInt().coerceIn(0, VISUALIZER_MAX.toInt())
 
-                    // Latch: the handler may not have run yet, and a later
-                    // non-onset frame must not erase an onset still pending.
-                    if (onset) pendingOnset = true
+                    pendingOnset = onset
                     pendingBrightness = brightness
                     val vh = visualizerHandler
                     val gen = vizGeneration
@@ -1201,14 +810,6 @@ class LightService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "startVisualizer failed", e)
             isVisualizerActive = false
-            // Release the half-open instance so retries do not pile up
-            // wrappers (and stale ENABLED state) on the global effect.
-            runCatching { visualizer?.release() }
-            visualizer = null
-            // setCaptureSize() in the ENABLED state means another client
-            // (Pulse) already owns the global effect. Hand it over instead
-            // of fighting it; the restart ladder reclaims it later.
-            if (pulseOwnsVisualizer()) pulseYielded = true
         }
     }
 
@@ -1217,22 +818,19 @@ class LightService : Service() {
         // callback racing the teardown can post after removeCallbacks(),
         // and that update must be recognised as stale.
         vizGeneration++
-        // A failed start leaves a half-open Visualizer behind. Release it
-        // even though it never reached isVisualizerActive, or the next
-        // attach finds the global effect ENABLED.
-        if (!isVisualizerActive && visualizer == null) return
+        if (!isVisualizerActive) return
         Log.i(TAG, "stopVisualizer")
         // Drop any queued vizUpdate: it would re-power the LEDs through
         // setVisualizerActive right after we turned everything off.
         visualizerHandler?.removeCallbacks(vizUpdate)
         vizPending = false
-        runCatching { visualizer?.enabled = false }
         try {
+            visualizer?.enabled = false
             visualizer?.release()
+            visualizer = null
         } catch (e: Exception) {
             Log.w(TAG, "stopVisualizer failed", e)
         }
-        visualizer = null
         isVisualizerActive = false
     }
 
@@ -1260,9 +858,7 @@ class LightService : Service() {
             // later update to replay it into, so it would fire on re-enable.
             isNotificationPulsing = false
             notificationDeferred = false
-            pulseYielded = false
             mainHandler.removeCallbacks(notificationTimeoutRunnable)
-            ledHandler?.removeCallbacks(pulseRestartRunnable)
             stopAllEffects()
             return
         }
@@ -1339,9 +935,7 @@ class LightService : Service() {
         // Deliberately below both rhythmic branches. Reaching this point means
         // nothing beat-driven owns the strip, so any notification that was
         // held back is released now and starts its 5s window here.
-        if (isNotificationPulsing && notificationDeferred &&
-            !gameOwnsLed() && !musicOwnsLed()
-        ) {
+        if (isNotificationPulsing && notificationDeferred && !rhythmicOwnsLed()) {
             Log.i(TAG, "Releasing deferred notification: rhythmic mode idle")
             notificationDeferred = false
             startPulseWindow()

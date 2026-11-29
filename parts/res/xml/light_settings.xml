@@ -21,20 +21,12 @@
             android:title="@string/led_brightness_control_title"
             android:max="100"
             android:defaultValue="100" />
-        <Preference
-            android:key="light_brightness_reset"
-            android:title="@string/light_reset_default"
-            android:summary="100%" />
         <com.xiaomi.settings.widget.TickSeekBarPreference
             android:key="light_gradient_speed"
             android:title="@string/led_gradient_speed_title"
             android:max="100"
             android:min="1"
             android:defaultValue="50" />
-        <Preference
-            android:key="light_gradient_speed_reset"
-            android:title="@string/light_reset_default"
-            android:summary="50%" />
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -66,7 +58,6 @@
             android:title="@string/light_charging_mode_title"
             android:entries="@array/charging_mode_entries"
             android:entryValues="@array/charging_mode_values"
-            android:summary="%s"
             android:dependency="light_charging_enable"
             android:defaultValue="level" />
         <com.xiaomi.settings.light.LedColorPreference

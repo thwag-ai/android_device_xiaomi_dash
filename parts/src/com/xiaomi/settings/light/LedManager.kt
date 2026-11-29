@@ -89,7 +89,6 @@ object LedManager {
 
     private var isActive = false
     private var visualizerSteady = false
-    private var lastVizBrightness = -1
     private var lastRunMode = -1
     private var lastColorHex = ""
     private var lastGradientSpeed = -1
@@ -183,7 +182,7 @@ object LedManager {
                     Integer.toHexString(
                         Color.HSVToColor(floatArrayOf(sweepHue, 1f, 1f)) and 0xFFFFFF,
                     ).padStart(6, '0')
-                writeRgbPairSweep(hex)
+                writeRgbPair(hex)
 
                 if (sweepLastScale != brightnessScale) {
                     sweepLastScale = brightnessScale
@@ -197,12 +196,12 @@ object LedManager {
     private fun sweepCycleMs(): Long = ((105 - gradientSpeed.coerceIn(1, 100)) * 100L).coerceAtLeast(500L)
 
     /**
-     * ~60Hz. Hue advances by real elapsed time, so a delayed frame does
-     * not stretch the cycle. 16ms keeps the step between frames small
-     * enough that the wheel reads as a continuous fade rather than
-     * discrete hops; writes use the allocation-free fast path.
+     * ~30Hz. The old 100ms (10Hz) was visibly steppy next to Game mode,
+     * which updates at the audio capture rate and lets the driver
+     * interpolate. 33ms matches that cadence closely enough that the two
+     * modes look consistent.
      */
-    private const val SWEEP_TICK_MS = 16L
+    private const val SWEEP_TICK_MS = 33L
 
     @Synchronized
     private fun cancelSweep() {
@@ -223,7 +222,6 @@ object LedManager {
         isActive = false
         lastRunMode = -1
         lastColorHex = ""
-        lastVizBrightness = -1
         lastOffTimeMs = System.currentTimeMillis()
     }
 
@@ -236,19 +234,18 @@ object LedManager {
         cancelSweep()
         powerOnIfNeeded(1) // 1 = always-on (dynamic brightness)
         FileUtils.writeLine(GRADIENT_NODE, "0")
-        lastVizBrightness = -1
         visualizerSteady = true
     }
 
     @Synchronized
     fun setVisualizerBrightness(level: Int) {
-        // Range is the driver's own 0..255, not BASE_BRIGHTNESS - see
-        // VISUALIZER_MAX_BRIGHTNESS. Skip unchanged values: the visualizer
-        // publishes at capture rate and most frames between beats repeat.
-        val scaled = (level * brightnessScale).toInt().coerceIn(0, VISUALIZER_MAX_BRIGHTNESS)
-        if (scaled == lastVizBrightness) return
-        lastVizBrightness = scaled
-        writeFast(BRIGHTNESS_NODE, scaled.toString())
+        // Always write at the capture rate; FileOutputStream is lightweight
+        // enough and consecutive onsets must never be dropped. Range is the
+        // driver's own 0..255, not BASE_BRIGHTNESS - see VISUALIZER_MAX_BRIGHTNESS.
+        writeFast(
+            BRIGHTNESS_NODE,
+            (level * brightnessScale).toInt().coerceIn(0, VISUALIZER_MAX_BRIGHTNESS).toString(),
+        )
     }
 
     @Synchronized
@@ -258,13 +255,6 @@ object LedManager {
 
     @Synchronized
     private fun writeRgbPair(colorHex: String) {
-        val hex = normalize(colorHex)
-        writeFast(RGBCOLOR_NODE, "0x04 0x$hex")
-        writeFast(RGBCOLOR_NODE, "0x03 0x$hex")
-    }
-
-    /** Sweep-only colour write: no synchronization (already on the sweep thread). */
-    private fun writeRgbPairSweep(colorHex: String) {
         val hex = normalize(colorHex)
         writeFast(RGBCOLOR_NODE, "0x04 0x$hex")
         writeFast(RGBCOLOR_NODE, "0x03 0x$hex")

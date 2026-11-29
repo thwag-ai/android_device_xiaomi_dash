@@ -14,7 +14,6 @@ import androidx.preference.SwitchPreferenceCompat
 import com.android.settingslib.widget.MainSwitchPreference
 import com.android.settingslib.widget.SettingsBasePreferenceFragment
 import com.xiaomi.settings.R
-import com.xiaomi.settings.widget.TickSeekBarPreference
 
 class LightSettingsFragment : SettingsBasePreferenceFragment(), Preference.OnPreferenceChangeListener {
 
@@ -51,15 +50,6 @@ class LightSettingsFragment : SettingsBasePreferenceFragment(), Preference.OnPre
             "light_gradient_speed",
         ).forEach { key ->
             findPreference<Preference>(key)?.onPreferenceChangeListener = this
-        }
-
-        findPreference<Preference>("light_brightness_reset")?.setOnPreferenceClickListener {
-            findPreference<TickSeekBarPreference>("light_brightness")?.setValue(100)
-            true
-        }
-        findPreference<Preference>("light_gradient_speed_reset")?.setOnPreferenceClickListener {
-            findPreference<TickSeekBarPreference>("light_gradient_speed")?.setValue(50)
-            true
         }
 
         notifAccessPref = findPreference("light_notif_access")
