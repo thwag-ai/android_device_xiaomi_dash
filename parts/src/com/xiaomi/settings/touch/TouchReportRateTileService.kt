@@ -30,16 +30,6 @@ class TouchReportRateTileService : TileService() {
             }
         }
 
-    // The GameSpace list controls whether the tile is locked ("Game Mode
-    // ON"). Adding/removing an app does not emit a package broadcast, so
-    // watch the setting directly or the tile keeps showing the stale state.
-    private val gameSpaceObserver =
-        object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) {
-                refresh()
-            }
-        }
-
     override fun onStartListening() {
         super.onStartListening()
         runCatching {
@@ -48,18 +38,12 @@ class TouchReportRateTileService : TileService() {
                 false,
                 settingObserver,
             )
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor(GameState.GAMESPACE_LIST_KEY),
-                false,
-                gameSpaceObserver,
-            )
         }
         refresh()
     }
 
     override fun onStopListening() {
         runCatching { contentResolver.unregisterContentObserver(settingObserver) }
-        runCatching { contentResolver.unregisterContentObserver(gameSpaceObserver) }
         super.onStopListening()
     }
 

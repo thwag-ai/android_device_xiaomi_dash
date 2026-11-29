@@ -65,38 +65,26 @@ class TouchReportRateService : Service() {
             }
         }
 
-    /**
-     * Re-assert the baseline when the GameSpace list changes. Editing the
-     * list does not emit ACTION_PACKAGE_CHANGED and produces no power HAL
-     * GAME-off event, so removing a focused app left touchfeature pinned
-     * high. Silent: the toggle did not change, only its applicability.
-     */
-    private fun reconcileGameList(context: Context) {
-        val forced =
-            Settings.System.getIntForUser(
-                context.contentResolver,
-                SETTING_KEY,
-                DEFAULT_VALUE,
-                UserHandle.USER_CURRENT,
-            ) == 1
-        if (!forced && !GameState.isGameActive(context)) {
-            if (DEBUG) Log.d(TAG, "game list changed, re-asserting baseline")
-            applyReportRate(context, notify = false)
-        }
-    }
-
-    private val gameSpaceObserver =
-        object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) {
-                reconcileGameList(this@TouchReportRateService)
-            }
-        }
-
     private val packageReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != Intent.ACTION_PACKAGE_CHANGED) return
-                reconcileGameList(context)
+                // Game-list edits arrive with no power HAL exit event when
+                // the delisted app is focused, so TF stays pinned at 1 with
+                // HTSR OFF until something resets it. If no game is focused
+                // now, re-assert the OFF baseline silently. Skipped when a
+                // real game is focused (framework owns the channels then).
+                if (DEBUG) Log.d(TAG, "package changed, reconciling touch rate")
+                val forced =
+                    Settings.System.getIntForUser(
+                        context.contentResolver,
+                        SETTING_KEY,
+                        DEFAULT_VALUE,
+                        UserHandle.USER_CURRENT,
+                    ) == 1
+                if (!forced && !GameState.isGameActive(context)) {
+                    applyReportRate(context, notify = false)
+                }
             }
         }
 
@@ -107,12 +95,6 @@ class TouchReportRateService : Service() {
             Settings.System.getUriFor(SETTING_KEY),
             false,
             settingObserver,
-            UserHandle.USER_CURRENT,
-        )
-        contentResolver.registerContentObserver(
-            Settings.System.getUriFor(GameState.GAMESPACE_LIST_KEY),
-            false,
-            gameSpaceObserver,
             UserHandle.USER_CURRENT,
         )
         registerReceiver(
@@ -151,7 +133,6 @@ class TouchReportRateService : Service() {
         if (DEBUG) Log.d(TAG, "onDestroy")
         handler.removeCallbacksAndMessages(null)
         contentResolver.unregisterContentObserver(settingObserver)
-        contentResolver.unregisterContentObserver(gameSpaceObserver)
         unregisterReceiver(screenStateReceiver)
         unregisterReceiver(packageReceiver)
         super.onDestroy()
