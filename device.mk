@@ -211,6 +211,7 @@ PRODUCT_PACKAGES += \
     ueventd.xiaomi.rc
 
 PRODUCT_PACKAGES += \
+    init.off-mode-charge.rc \
     init_conninfra.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
