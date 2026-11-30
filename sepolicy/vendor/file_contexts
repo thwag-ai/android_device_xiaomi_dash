@@ -96,4 +96,3 @@
 /vendor/bin/hw/vendor\.qti\.hardware\.vibrator\.service u:object_r:hal_vibrator_default_exec:s0
 
 # Lights (AW21024 RGB LED, back light effects)
-/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led(/.*)? u:object_r:sysfs_leds_aw21024:s0
