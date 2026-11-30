@@ -475,3 +475,13 @@ PRODUCT_COPY_FILES += \
 
 # Inherit the proprietary files
 $(call inherit-product, vendor/xiaomi/dash/dash-vendor.mk)
+\n
+# Diagnose: adb ab Boot auch im user-Build. Ein haengender system_server laesst
+# sich sonst nicht analysieren, weil adbd auf user-Builds erst nach dem
+# Aktivieren von USB-Debugging laeuft. Nur fuer Fehlersuche, nie ausliefern.
+ifeq ($(LUNARIS_DEBUG_ADB),true)
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
+    ro.adb.secure=0
+PRODUCT_PROPERTY_OVERRIDES += \
+    persist.sys.usb.config=adb
+endif
