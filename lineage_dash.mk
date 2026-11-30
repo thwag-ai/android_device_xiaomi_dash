@@ -10,8 +10,13 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 # Inherit from dash device
 $(call inherit-product, device/xiaomi/dash/device.mk)
 
-# Google apps (MindTheGapps, baklava branch)
+# Google apps: die GMS-Variante bringt die Pixel-GMS-Blobs mit (vendor/pixel/gms,
+# vererbt in vendor/lineage/config/common.mk). MindTheGapps definiert dieselben
+# Module (Phonesky, GoogleServicesFramework, MarkupGoogle_v2) -> Namespace-Konflikt.
+# Deshalb nur fuer die VANILLA-Variante erben.
+ifneq ($(WITH_GMS),true)
 $(call inherit-product, vendor/gapps/arm64/arm64-vendor.mk)
+endif
 
 # Inherit some common Lineage stuff.
 $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
