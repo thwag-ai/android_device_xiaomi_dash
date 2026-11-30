@@ -14,6 +14,9 @@ import android.util.Log
 import android.view.Display;
 import android.view.Display.HdrCapabilities;
 import com.xiaomi.settings.display.ColorService
+import com.xiaomi.settings.light.LightService
+import com.xiaomi.settings.touch.TouchFeatureController
+import com.xiaomi.settings.touch.TouchReportRateService
 
 class BootCompletedReceiver : BroadcastReceiver() {
 
@@ -43,6 +46,15 @@ class BootCompletedReceiver : BroadcastReceiver() {
     private fun onLockedBootCompleted(context: Context) {
         // Display
         ColorService.startService(context)
+
+        // Touch
+        TouchFeatureController.start(context.applicationContext)
+        TouchReportRateService.startService(context.applicationContext)
+
+        // Back light effects
+        if (LightService.isEnabled(context)) {
+            LightService.start(context)
+        }
     }
 
     companion object {

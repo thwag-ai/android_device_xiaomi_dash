@@ -294,3 +294,13 @@
 #elliptic sensor
 /dev/elliptic0            0644   system     system
 /dev/elliptic1            0644   system     system
+# AW21024 RGB LED (back light effects): parts_app runs as system and
+# drives these nodes; root-only ownership makes every write fail with
+# EACCES before sepolicy is even consulted.
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   hwen       0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   run        0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   repeat     0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   period     0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   brightness 0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   rgbcolor   0664  system   system
+/sys/devices/platform/soc/13b30000.i2c/i2c-8/8-0030/leds/aw21024_led   gradient   0664  system   system

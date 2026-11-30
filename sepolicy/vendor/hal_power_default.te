@@ -15,3 +15,6 @@ allow hal_power_default sysfs_ged:dir search;
 allow hal_power_default sysfs_ged:file rw_file_perms;
 allow hal_power_default sysfs_therm:dir r_dir_perms;
 allow hal_power_default sysfs_therm:file rw_file_perms;
+
+# HTSR: read back the forced report-rate value written by XiaomiParts.
+allow hal_power_default proc_touch_file:file r_file_perms;

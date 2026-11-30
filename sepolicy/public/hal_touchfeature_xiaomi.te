@@ -1,0 +1,4 @@
+# Declared public so that the system_ext Parts app (a platform domain) can use
+# the vendor touch feature service. Mirrors the Android 17 device tree.
+type hal_touchfeature_xiaomi_default, domain;
+type hal_touchfeature_xiaomi_service, protected_service, service_manager_type, hal_service_type;

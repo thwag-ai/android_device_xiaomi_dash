@@ -193,6 +193,10 @@ DEVICE_MATRIX_FILE += $(DEVICE_PATH)/compatibility_matrix.xml
 # Wifi
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+# MTK-Treiber-Command-Handler (SETSUSPENDMODE): ohne diese Lib baut der
+# Supplicant mit -DANDROID_LIB_STUB und der Treiber bekommt den
+# Suspend-Hinweis nie -> WLAN-Wakeup-Quellen verhindern s2idle.
+BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_mtk
 BOARD_HOSTAPD_DRIVER := $(BOARD_WPA_SUPPLICANT_DRIVER)
 WIFI_DRIVER_FW_PATH_PARAM := "/dev/wmtWifi"
 WIFI_DRIVER_FW_PATH_STA := "STA"
