@@ -31,8 +31,8 @@ AB_OTA_POSTINSTALL_CONFIG += \
     POSTINSTALL_OPTIONAL_vendor=true
 
 PRODUCT_PACKAGES += \
-    com.android.hardware.boot \
-    android.hardware.boot-service.default_recovery
+    android.hardware.boot-service.mediatek \
+    android.hardware.boot-service.mediatek_recovery
 
 PRODUCT_PACKAGES += \
     create_pl_dev \
@@ -54,6 +54,9 @@ PRODUCT_PACKAGES += \
     audio_policy.stub \
     audio.r_submix.default \
     audio.usb.default
+
+PRODUCT_PACKAGES += \
+    libaudiohaladaptervendorext.mediatek
 
 PRODUCT_PACKAGES += \
     libaecsw \
@@ -118,16 +121,17 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.raw.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.raw.xml \
     frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml
 
-# Connectivity (A17 vendor blobs: connsys init daemon)
-# init_conninfra.rc starts /vendor/bin/conninfra_loader, but the A16 tree
-# never builds it. Without it the connsys context stays NULL and Wi-Fi,
-# GPS and Bluetooth all fail.
+# Charger
+PRODUCT_PACKAGES += \
+    charger_res_images
+
+# Connectivity
 PRODUCT_PACKAGES += \
     conninfra_loader
 
 # ConsumerIR
 PRODUCT_PACKAGES += \
-    android.hardware.ir-service.lineage
+    android.hardware.ir-service.example
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.consumerir.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.consumerir.xml
@@ -159,6 +163,9 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.opengles.deqp.level-2024-03-01.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.opengles.deqp.level.xml \
     frameworks/native/data/etc/android.software.vulkan.deqp.level-2024-03-01.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.vulkan.deqp.level.xml
 
+# Dolby
+PRODUCT_PACKAGES += \
+    LunarisDolby
 
 # DRM
 PRODUCT_PACKAGES += \
@@ -196,10 +203,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     vendor.lineage.health-service.default
 
-$(call soong_config_set,lineage_health,charging_control_charging_path,/sys/class/power_supply/battery/input_suspend)
+$(call soong_config_set,lineage_health,charging_control_charging_path,/sys/class/power_supply/battery/night_charging)
 $(call soong_config_set,lineage_health,charging_control_charging_enabled,0)
 $(call soong_config_set,lineage_health,charging_control_charging_disabled,1)
-$(call soong_config_set_bool,lineage_health,charging_control_supports_bypass,false)
+$(call soong_config_set_bool,lineage_health,charging_control_supports_bypass,true)
+$(call soong_config_set_bool,lineage_health,charging_control_supports_toggle,true)
 
 # Init
 PRODUCT_PACKAGES += \
@@ -211,7 +219,6 @@ PRODUCT_PACKAGES += \
     ueventd.xiaomi.rc
 
 PRODUCT_PACKAGES += \
-    init.off-mode-charge.rc \
     init_conninfra.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
@@ -230,10 +237,14 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     init.esim.sh \
     init.insmod.sh \
-    init.pstore_blk.sh
+    init.pstore_blk.sh \
+    init.usb0_wakeup.sh
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init/init.recovery.mt6991.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6991.rc
+
+# ION
+$(call soong_config_set_bool,libion,legacy_impl,true)
 
 # Keymint
 PRODUCT_PACKAGES += \
@@ -305,8 +316,7 @@ PRODUCT_BUILD_PVMFW_IMAGE := true
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 
 PRODUCT_PACKAGES += \
-    android.hardware.fastboot-service.example_recovery \
-    fastbootd
+    android.hardware.fastboot-service.example_recovery
 
 # Parts
 PRODUCT_PACKAGES += \
@@ -374,9 +384,15 @@ PRODUCT_AAPT_CONFIG := normal
 PRODUCT_AAPT_PREF_CONFIG := xxhdpi
 
 # Security
+ifeq ($(PRODUCT_BRAND),EvolutionX)
+BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
+INIT_BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
+VENDOR_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
+else
 BOOT_SECURITY_PATCH := 2026-02-01
 INIT_BOOT_SECURITY_PATCH := $(BOOT_SECURITY_PATCH)
 VENDOR_SECURITY_PATCH := $(BOOT_SECURITY_PATCH)
+endif
 
 # Setup dalvik vm configs
 $(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
@@ -389,11 +405,12 @@ PRODUCT_COPY_FILES += \
 PRODUCT_SOONG_NAMESPACES += \
     $(LOCAL_PATH) \
     hardware/google/interfaces \
-    hardware/google/pixel \
+    hardware/google/pixel/pixelstats \
+    hardware/google/pixel/power-libperfmgr \
     hardware/lineage/interfaces/power-libperfmgr \
     hardware/mediatek \
-    hardware/mediatek/libaedv \
     hardware/mediatek/libmtkperf_client \
+    hardware/mediatek/wlan/wifi_hal \
     hardware/xiaomi
 
 # Sensors
@@ -449,8 +466,6 @@ PRODUCT_PACKAGES += \
     vndservicemanager
 
 # Wifi
-$(call soong_config_set_bool,mediatek_wifi_hal,use_pre_baklava_qpr0_struct,true)
-
 PRODUCT_PACKAGES += \
     android.hardware.wifi-service \
     hostapd \
@@ -465,13 +480,3 @@ PRODUCT_COPY_FILES += \
 
 # Inherit the proprietary files
 $(call inherit-product, vendor/xiaomi/dash/dash-vendor.mk)
-
-# Bluetooth-seinfo an den Schluessel binden, mit dem die BT-App signiert wird.
-# Ohne diese Zeile nutzt keys.conf den AOSP-Bluetooth-Key, die App ist aber mit dem
-# Produkt-Key signiert -> selinux_android_setcontext scheitert, com.android.bluetooth
-# stirbt beim Start (SIGABRT). Details: lunaris-build/scripts/14-bluetooth-sepolicy.sh
-PRODUCT_MAINLINE_BLUETOOTH_SEPOLICY_DEV_CERTIFICATES := vendor/lineage-priv/keys
-
-# WLAN-HAL: MTK-Implementierung aus hardware/mediatek/wlan einbinden.
-# Ohne diesen Schalter baut libwifi-hal nur die Fehler-Stubs (WLAN bleibt tot).
-$(call soong_config_set,wifi,board_wlan_device,MediaTek)
