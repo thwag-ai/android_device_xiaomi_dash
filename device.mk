@@ -31,10 +31,6 @@ AB_OTA_POSTINSTALL_CONFIG += \
     POSTINSTALL_OPTIONAL_vendor=true
 
 PRODUCT_PACKAGES += \
-
-# Charger
-PRODUCT_PACKAGES += \
-    charger_res_images
     com.android.hardware.boot \
     android.hardware.boot-service.default_recovery
 
@@ -213,7 +209,6 @@ PRODUCT_PACKAGES += \
     fstab.mt6991.vendor_ramdisk \
     ueventd.mt6991.rc \
     ueventd.xiaomi.rc
-    init.off-mode-charge.rc \
 
 PRODUCT_PACKAGES += \
     init_conninfra.rc \
@@ -477,10 +472,15 @@ PRODUCT_MAINLINE_BLUETOOTH_SEPOLICY_DEV_CERTIFICATES := vendor/lineage-priv/keys
 # Ohne diesen Schalter baut libwifi-hal nur die Fehler-Stubs (WLAN bleibt tot).
 $(call soong_config_set,wifi,board_wlan_device,MediaTek)
 
+# Charger-Assets (958c0c6) und Off-Mode-Charging (1954a20)
+PRODUCT_PACKAGES += \
+    charger_res_images \
+    init.off-mode-charge.rc
+
 # MIUI-Cam-Port (Kamera-App com.android.camera + Overlay + Permissions)
 $(call inherit-product, device/xiaomi/dash-miuicamera/device.mk)
 
-# Diagnose: adb ab Boot auch im user-Build (nur fuer Fehlersuche).
+# Diagnose: adb ab Boot auch im user-Build (nur fuer Fehlersuche, nie ausliefern)
 ifeq ($(LUNARIS_DEBUG_ADB),true)
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
     ro.adb.secure=0
