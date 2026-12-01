@@ -42,3 +42,6 @@ PRODUCT_BUILD_PROP_OVERRIDES += \
     DeviceProduct=dash_global \
     SystemDevice=dash \
     SystemName=dash_global
+# MIUI-Cam ist die einzige Kamera-App. Aperture kommt aus
+# vendor/lineage/config/common_mobile_full.mk und wird hier wieder entfernt.
+PRODUCT_PACKAGES := $(filter-out Aperture,$(PRODUCT_PACKAGES))

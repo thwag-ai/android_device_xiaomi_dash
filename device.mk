@@ -477,6 +477,15 @@ PRODUCT_PACKAGES += \
     charger_res_images \
     init.off-mode-charge.rc
 
+# fastbootd: Fastboot-Modus in der Recovery (Reparatur-Werkzeug)
+PRODUCT_PACKAGES += \
+    fastbootd
+
+# Health-Charging: Lade-Limit-Schalter. Pfad bleibt input_suspend (steht so in
+# init/ueventd.xiaomi.rc); night_charging gibt es auf diesem Geraet nicht.
+# Bypass bleibt aus, dafuer gibt es keinen belegten Sysfs-Knoten.
+$(call soong_config_set_bool,lineage_health,charging_control_supports_toggle,true)
+
 # MIUI-Cam-Port (Kamera-App com.android.camera + Overlay + Permissions)
 $(call inherit-product, device/xiaomi/dash-miuicamera/device.mk)
 
