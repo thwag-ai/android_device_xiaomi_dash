@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Privileged permissions for com.android.angle (ANGLE_settings, external/angle).
+
+    Das Modul ist privileged: true und fordert WRITE_SECURE_SETTINGS an. Mit
+    ro.control_privapp_permissions=enforce wird die Berechtigung sonst nicht
+    vergeben (nur Warnung im Log, App laeuft, kann aber ihre Einstellungen
+    nicht schreiben).
+
+    Das Paket selbst wird gebraucht, weil GraphicsEnvironment.getAnglePackageName()
+    per Intent-Filter android.app.action.ANGLE_FOR_ANDROID danach sucht. Fehlt es,
+    liefert getResourcesForApplication() null und queryAngleChoice() wirft eine
+    NullPointerException beim App-Start (siehe docs/lunaris-monet-angle-20261203.md).
+-->
+<permissions>
+    <privapp-permissions package="com.android.angle">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+    </privapp-permissions>
+</permissions>
