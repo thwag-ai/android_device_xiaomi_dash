@@ -1,21 +1,24 @@
+# Kamera-Property-Typen aus der Stock-ROM, die unser Build nicht kennt.
+# Ohne eigenen Typ landen die Properties in default_prop, und der Zugriff
+# darauf ist per neverallow verboten (Log 01.12.2026: 50x avc denied).
+type vendor_camera_mi_prop, property_type, vendor_property_type;
+type vendor_camera_skynet_prop, property_type, vendor_property_type;
+
+# Der MTK-Camera-HAL liest diese Properties (3A-Thread, camerahalserver).
+get_prop(mtk_hal_camera, vendor_camera_mi_prop)
+get_prop(mtk_hal_camera, vendor_camera_skynet_prop)
+get_prop(mtk_hal_camera, vendor_mtk_camera_prop)
+
+# ParameterDB.db unter /odm: SQLite braucht lock, sonst laedt der HAL keine
+# Kamera-Parameter (59x avc denied im Log vom 02.12.2026).
+allow mtk_hal_camera vendor_camera_update_db_file:file { lock open read getattr map };
+allow mtk_hal_camera sysfs_chipid:file r_file_perms;
+
+# platform_app laeuft in der versionierten Domain; unversioniert wird verworfen.
+
+# Plat-Property-Typen, die der MTK-Camera-HAL beim Init liest. Fehlen sie, wartet
+# cameraopt_perception 20 s auf bpf.progs_loaded und der Camera-Provider wird
+# nicht registriert -> dumpsys media.camera: "Number of camera devices: 0".
+# Regeln 1:1 aus dem lauffaehigen EvolutionX-17.0-Build uebernommen.
 get_prop(mtk_hal_camera, bpf_progs_loaded_prop)
-
-allow mtk_hal_camera fs_bpf:dir search;
-allow mtk_hal_camera fs_bpf_vendor:dir search;
-allow mtk_hal_camera fs_bpf_vendor:file { read write };
-allow mtk_hal_camera proc_pressure_mem:file rw_file_perms;
-allow mtk_hal_camera procfs_memory:file r_file_perms;
-allow mtk_hal_camera persist_data_file:lnk_file r_file_perms;
-allow mtk_hal_camera vendor_data_file:dir create_dir_perms;
-allow mtk_hal_camera vendor_data_file:file create_file_perms;
-
-r_dir_file(mtk_hal_camera, camera_persist_file)
-r_dir_file(mtk_hal_camera, persist_data_file)
-r_dir_file(mtk_hal_camera, sysfs_chipid)
-r_dir_file(mtk_hal_camera, sysfs_therm)
-r_dir_file(mtk_hal_camera, vendor_camera_update_db_file)
-
-allow mtk_hal_camera system_data_file:dir search;
-allow mtk_hal_camera sysfs:file { read open getattr };
-allow mtk_hal_camera vendor_data_file:sock_file { create unlink };
-allow mtk_hal_camera camera_config_prop:file { read open getattr map };
+get_prop(mtk_hal_camera, camera_config_prop)
