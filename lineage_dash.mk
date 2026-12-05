@@ -35,6 +35,8 @@ PRODUCT_MANUFACTURER_FOR_ATTESTATION := $(PRODUCT_MANUFACTURER)
 
 PRODUCT_GMS_CLIENTID_BASE := android-xiaomi
 
+# MIUI-Cam ist die einzige Kamera-App. Aperture kommt aus
+# vendor/lineage/config/common_mobile_full.mk und wird hier wieder entfernt.
 PRODUCT_BUILD_PROP_OVERRIDES += \
     BuildDesc="missi-user 16 BP2A.250605.031.A3 16OS3.1.260610.093029543.MTPEGL.S release-keys" \
     BuildFingerprint=POCO/dash_global/dash:16/BP2A.250605.031.A3/OS3.0.302.0.WPLMIXM:user/release-keys \
@@ -42,6 +44,4 @@ PRODUCT_BUILD_PROP_OVERRIDES += \
     DeviceProduct=dash_global \
     SystemDevice=dash \
     SystemName=dash_global
-# MIUI-Cam ist die einzige Kamera-App. Aperture kommt aus
-# vendor/lineage/config/common_mobile_full.mk und wird hier wieder entfernt.
 PRODUCT_PACKAGES := $(filter-out Aperture,$(PRODUCT_PACKAGES))

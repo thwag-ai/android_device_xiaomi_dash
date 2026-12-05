@@ -349,7 +349,19 @@ PRODUCT_BOOT_JARS += \
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/permissions/default-permissions-com.google.android.euicc.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-com.google.android.euicc.xml \
+    $(LOCAL_PATH)/configs/permissions/default-permissions-gapps.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-gapps.xml \
     $(LOCAL_PATH)/configs/permissions/privapp-permissions-com.google.android.euicc.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp-permisisons-com.google.android.euicc.xml
+
+# ReSuSFS: KernelSU module for SUSFS configuration (userspace part of the
+# built-in CONFIG_KSU_SUSFS). Shipped so it can be installed from the KSU
+# manager on a fresh install; once installed it lives in /data/adb/modules
+# and survives OTA updates.
+# Ohne Root-Variante (WITH_ROOT=false) wird das Modul nicht mitgeliefert.
+ifeq ($(WITH_ROOT),true)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/prebuilts/ReSuSFS.zip:$(TARGET_COPY_OUT_SYSTEM)/etc/ksu/ReSuSFS.zip
+endif
+
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/permissions/privapp-permissions-com.mediatek.ims.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/privapp-permissions-com.mediatek.ims.xml \
@@ -496,3 +508,26 @@ PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     persist.sys.usb.config=adb
 endif
+
+# --- GMS-Label auch in /system/build.prop (Skript 26) ---------------------
+# version.mk setzt ro.lunaris.package.type nur in PRODUCT_PRODUCT_PROPERTIES.
+# Auswerter, die /system/build.prop lesen, sehen die Property sonst nicht und
+# melden faelschlich "GMS: false".
+ifeq ($(WITH_GMS),true)
+LUNARIS_PKG_TYPE := GMS-Community
+else
+LUNARIS_PKG_TYPE := VANILLA-Community
+endif
+PRODUCT_SYSTEM_PROPERTIES += ro.lunaris.package.type=$(LUNARIS_PKG_TYPE)
+
+
+# ANGLE-Treiber-APK (com.android.angle). GraphicsEnvironment.getAnglePackageName()
+# sucht per Intent-Filter android.app.action.ANGLE_FOR_ANDROID danach; fehlt das
+# Paket, liefert getResourcesForApplication() null und queryAngleChoice() wirft
+# beim App-Start eine NPE. Die ANGLE-Bibliotheken sind bereits im Image, nur der
+# APK fehlte.
+PRODUCT_PACKAGES += \
+    ANGLE_settings
+
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/permissions/privapp-permissions-com.android.angle.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp-permissions-com.android.angle.xml
