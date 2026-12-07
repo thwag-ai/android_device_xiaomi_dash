@@ -4,6 +4,15 @@
 #
 
 # Inherit from those products. Most specific first.
+# Lab builds (userdebug) must be debuggable so adb root works on the device.
+# vendor/lineage/config/common.mk sets PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG := true
+# for every non-eng build unless WITH_ADB_INSECURE is defined. Use that switch
+# instead of fighting the single-value product var, and scope it to userdebug so
+# the release (user) build keeps adb authentication and ro.debuggable=0.
+ifneq ($(filter userdebug,$(TARGET_BUILD_VARIANT)),)
+WITH_ADB_INSECURE := true
+endif
+
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
