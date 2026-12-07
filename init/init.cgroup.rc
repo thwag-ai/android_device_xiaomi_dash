@@ -20,9 +20,14 @@ on post-fs
     setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3,4,5
 
 on post-fs-data
-    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
-    write /sys/devices/system/cpu/cpufreq/policy4/scaling_governor schedutil
-    write /sys/devices/system/cpu/cpufreq/policy7/scaling_governor schedutil
+    # sugov_ext instead of schedutil: measured on 2026-12-07 with a fixed
+    # Play Store scroll workload (scripts/gov-ab.sh), two runs per governor.
+    # Same frame times (p99 8 vs 14 ms) with fewer janky frames at 6-10 percent
+    # lower average frequency on policy4 and 16-18 percent on policy7.
+    # Data: measurements/2026-12-07-gov-ab/
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor sugov_ext
+    write /sys/devices/system/cpu/cpufreq/policy4/scaling_governor sugov_ext
+    write /sys/devices/system/cpu/cpufreq/policy7/scaling_governor sugov_ext
     write /proc/sys/kernel/sched_pelt_multiplier 4
     write /proc/sys/kernel/sched_util_clamp_min_rt_default 0
 
