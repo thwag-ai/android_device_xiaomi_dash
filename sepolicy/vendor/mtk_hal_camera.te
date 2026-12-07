@@ -22,3 +22,6 @@ allow mtk_hal_camera sysfs_chipid:file r_file_perms;
 # Regeln 1:1 aus dem lauffaehigen EvolutionX-17.0-Build uebernommen.
 get_prop(mtk_hal_camera, bpf_progs_loaded_prop)
 get_prop(mtk_hal_camera, camera_config_prop)
+
+# Kamera fragt die Thermal-Zone fuer Throttling ab.
+r_dir_file(mtk_hal_camera, sysfs_therm)

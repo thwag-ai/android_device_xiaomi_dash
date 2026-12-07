@@ -39,3 +39,6 @@ binder_call(parts_app, cameraserver)
 allow parts_app media_session_service:service_manager find;
 allow parts_app audioserver_service:service_manager find;
 allow parts_app radio_service:service_manager find;
+
+# Thermal-Seite in Parts braucht den thermalservice.
+allow parts_app thermal_service:service_manager find;
