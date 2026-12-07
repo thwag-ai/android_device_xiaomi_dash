@@ -5,4 +5,4 @@ user=system seinfo=platform isPrivApp=true name=org.lineageos.esimswitcher domai
 user=system seinfo=platform isPrivApp=true name=com.xiaomi.settings domain=parts_app type=system_app_data_file levelFrom=all
 
 # DashRefreshRate
-user=system seinfo=platform isPrivApp=true name=me.sandai.dashrefreshrate domain=dash_refreshrate type=system_app_data_file levelFrom=all
+user=_app seinfo=platform isPrivApp=true name=me.sandai.dashrefreshrate domain=dash_refreshrate type=app_data_file levelFrom=all
