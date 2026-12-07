@@ -1,0 +1,5 @@
+# Device nodes shared between vendor and system_ext policy.
+# Declared here so system_ext private policy can reference them: the
+# system_ext policy is compiled on its own and only sees public types.
+
+type vendor_displayfeature_device, dev_type;

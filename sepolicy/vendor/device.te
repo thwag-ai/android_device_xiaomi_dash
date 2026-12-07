@@ -2,10 +2,27 @@
 type fs16xx_device, dev_type;
 
 # DisplayFeature
-type vendor_displayfeature_device, dev_type;
 
 # Partitions
 type countrycode_block_device, dev_type;
 
 # TouchFeature
 type touchfeature_device, dev_type;
+
+# cfg80211 loads the regulatory database certificates into its own keyring
+# (.builtin_regdb_keys) from the module loader context.  The keyring inherits
+# the loader label, but the platform only grants init write access to its own
+# keyrings, so every key_create_or_update() from init_insmod_sh is denied with
+# EACCES.  The keyring stays empty, every PKCS#7 check fails and cfg80211
+# rejects a correctly signed regulatory.db as unsigned or malformed.
+allow init_insmod_sh self:key { write search };
+
+# The signature check itself runs in a kworker, not in the loader: cfg80211
+# hands it to request_firmware_nowait(), whose callback executes as
+# u:r:kernel:s0.  That kworker has to search the keyring created above, and no
+# rule granted kernel -> init_insmod_sh:key search, so find_asymmetric_key()
+# returned -EACCES (masked to -ENOKEY) and cfg80211 reported the database as
+# malformed.  Measured on the device:
+#   avc: denied { search } for pid=127 comm="kworker/5:34"
+#     scontext=u:r:kernel:s0 tcontext=u:r:init_insmod_sh:s0 tclass=key
+allow kernel init_insmod_sh:key search;
