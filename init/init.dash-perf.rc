@@ -12,3 +12,11 @@
 
 on boot
     write /sys/kernel/mm/lru_gen/enabled 7
+
+# UDFPS ring position. /vendor/build.prop ships 638|2060|110, which draws the
+# ring ~65 px above where the sensor actually responds; enrollment then needs
+# many more touches than it should. Measured on 2026-12-07: the ring follows
+# this value 1:1 (2060 -> ring at 2060, 2105 -> 2106), 2125 feels centred.
+# Check: getprop persist.vendor.fingerprint.sensor_location
+on boot
+    setprop persist.vendor.fingerprint.sensor_location 638|2125|110
