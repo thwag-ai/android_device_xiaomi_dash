@@ -1,3 +1,8 @@
 binder_call(system_server, hal_touchfeature_xiaomi_default)
 
 allow system_server hal_touchfeature_xiaomi_default:process signal;
+
+# Mali-ICompression: die MTK-Policy erlaubt den Lookup nur appdomain
+# (device/mediatek/sepolicy_vndr/base/vendor/domain.te:27), system_server ist
+# keine appdomain. Gleiche Zeile in vier Xiaomi-/Motorola-Trees belegt.
+allow system_server mtk_hal_mali_platform_default_service:service_manager find;

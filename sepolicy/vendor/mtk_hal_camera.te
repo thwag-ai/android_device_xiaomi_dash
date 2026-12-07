@@ -25,3 +25,6 @@ get_prop(mtk_hal_camera, camera_config_prop)
 
 # Kamera fragt die Thermal-Zone fuer Throttling ab.
 r_dir_file(mtk_hal_camera, sysfs_therm)
+
+# Mali-ICompression, siehe system_server.te.
+allow mtk_hal_camera mtk_hal_mali_platform_default_service:service_manager find;

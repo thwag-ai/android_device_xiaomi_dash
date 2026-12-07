@@ -24,3 +24,11 @@ ro.vendor.videoainr.enable         u:object_r:vendor_mtk_camera_prop:s0
 vendor.sys.thermal.            u:object_r:vendor_thermal_prop:s0
 persist.vendor.sys.fp.vendor   u:object_r:vendor_fingerprint_prop:s0
 vendor.sys.rpmb_state          u:object_r:vendor_mtdservice_prop:s0
+
+# Touch-HAL-Properties. Die Typen stehen in property.te und
+# hal_touchfeature_xiaomi.te darf sie setzen; ohne Prefix-Eintrag landen
+# persist.vendor.touchfeature.* und persist.vendor.hostprocess.* jedoch in
+# vendor_default_prop, und set darauf ist per neverallow verboten
+# (Log 07.12.2026). Der Prefix deckt alle Unterschluessel ab.
+persist.vendor.hostprocess.        u:object_r:vendor_touch_hostprocess_prop:s0
+persist.vendor.touchfeature.       u:object_r:vendor_touchfeature_prop:s0

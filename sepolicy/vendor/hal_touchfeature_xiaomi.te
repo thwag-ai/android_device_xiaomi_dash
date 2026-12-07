@@ -47,3 +47,12 @@ allow hal_touchfeature_xiaomi_default vendor_bsp_data_log_file:file create_file_
 allow hal_touchfeature_xiaomi_default vendor_data_touchreport_file:dir rw_dir_perms;
 allow hal_touchfeature_xiaomi_default vendor_data_touchreport_file:file create_file_perms;
 r_dir_file(hal_touchfeature_xiaomi_default, sysfs_therm)
+
+# default_prop:file read ist fuer Nicht-coredomains per neverallow verboten
+# (prebuilts/api/202504/202504_general_sepolicy.conf); allow ist nicht baubar.
+# Die HAL liest beim Start eine ungelabelte Property und laeuft ohne sie.
+dontaudit hal_touchfeature_xiaomi_default default_prop:file read;
+
+# Den fingerprintextension-Lookup grantet die Stock-Policy ebenfalls nicht, FOD
+# funktioniert. Log ruhig stellen statt die Policy zu weiten.
+dontaudit hal_touchfeature_xiaomi_default hal_fingerprint_service:service_manager find;
