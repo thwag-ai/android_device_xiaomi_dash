@@ -7,3 +7,12 @@ vndbinder_use(vendor_hal_displayfeature)
 
 add_service(vendor_hal_displayfeature_server, vendor_hal_displayfeature_service)
 allow vendor_hal_displayfeature_client vendor_hal_displayfeature_service:service_manager find;
+
+# DashRefreshRate (me.sandai.dashrefreshrate) is platform-signed and therefore
+# runs as platform_app. Without this rule the lookup of the vendor HAL is denied
+# (21x on build 2026120709) and the refresh-rate service never reaches it.
+# A dedicated domain via seapp_contexts cannot work here: plat_seapp_contexts
+# line 21 (user=_app seinfo=platform domain=platform_app) has no partition key,
+# matches every platform-signed app, and is read before the system_ext file.
+allow platform_app vendor_hal_displayfeature_service:service_manager find;
+binder_call(platform_app, vendor_hal_displayfeature_default)

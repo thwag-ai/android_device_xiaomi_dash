@@ -8,11 +8,3 @@ init_daemon_domain(dash_displayfeature_compat)
 
 allow dash_displayfeature_compat device:dir { add_name search write };
 allow dash_displayfeature_compat vendor_displayfeature_device:chr_file { getattr link };
-
-# DashRefreshRate (me.sandai.dashrefreshrate) talks to the vendor displayfeature
-# HAL directly. Without its own domain it runs as platform_app and the lookup is
-# denied (20x avc denied, measured 2026-12-07 on build 2026120708).
-type dash_refreshrate, domain, coredomain;
-app_domain(dash_refreshrate)
-allow dash_refreshrate vendor_hal_displayfeature_service:service_manager find;
-binder_call(dash_refreshrate, vendor_hal_displayfeature_default)
