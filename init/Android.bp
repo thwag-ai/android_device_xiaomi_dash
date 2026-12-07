@@ -145,3 +145,20 @@ sh_binary {
     src: "init.insmod.sh",
     vendor: true,
 }
+
+cc_binary {
+    name: "dash-displayfeature-compat",
+    srcs: ["displayfeature_compat.c"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "init.dash-displayfeature.rc",
+    src: "init.dash-displayfeature.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}

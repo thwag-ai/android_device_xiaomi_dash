@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The stock Xiaomi displayfeature HAL opens /dev/mi_display/disp_feature, while
+# the AOSP ueventd configuration exposes the same mi_display cdev at
+# /dev/disp_feature. dash-displayfeature-compat hard-links the two names so the
+# stock path resolves to the already-labelled device node.
+#
+# Ported from Content-Creation-Club/AOSPA_device_xiaomi_dash (init.dash-system_ext.rc),
+# reduced to this one block: the rest of that file belongs to their boot fixes.
+
+service dash-displayfeature-compat /system_ext/bin/dash-displayfeature-compat
+    class core
+    user root
+    group root graphics
+    disabled
+    oneshot
+
+on early-boot
+    mkdir /dev/mi_display 0755 root graphics
+    wait /dev/disp_feature 5
+    exec_start dash-displayfeature-compat
+    chown root graphics /dev/mi_display/disp_feature
+    chmod 0666 /dev/mi_display/disp_feature

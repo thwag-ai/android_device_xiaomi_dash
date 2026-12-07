@@ -89,6 +89,15 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/audio/bluetooth_a2dp_offload_ums_offload_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_a2dp_offload_ums_offload_audio_policy_configuration.xml \
     $(LOCAL_PATH)/configs/audio/usb_audio_accessory_only_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_accessory_only_policy_configuration.xml
 
+# Regulatory-Datenbank. Ohne sie loggt cfg80211 "failed to load regulatory.db"
+# und stirbt im CRDA-Timeout in restore_regulatory_settings (Panic bei 6.9 s,
+# Ramoops des Builds 2026120607). Der Kernel sucht sie unter
+# firmware_class.path=/vendor/firmware. Signatur (.p7s) ist Pflicht, weil
+# CONFIG_CFG80211_REQUIRE_SIGNED_REGDB gesetzt ist.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/prebuilt/firmware/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
+    $(LOCAL_PATH)/prebuilt/firmware/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
+
 PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/a2dp_in_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/a2dp_in_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
@@ -531,3 +540,8 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/permissions/privapp-permissions-com.android.angle.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp-permissions-com.android.angle.xml
+
+# Refresh-rate policy (LTPO/doze) and the displayfeature device-path shim.
+PRODUCT_PACKAGES += \
+    DashRefreshRate \
+    dash-displayfeature-compat

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# dash-displayfeature-compat runs from system_ext; DashRefreshRate is a
+# system_ext priv-app. The /dev/disp_feature node itself is labelled in
+# sepolicy/vendor/file_contexts, next to /dev/mi_display/disp_feature.
+
+/(system_ext|system/system_ext)/bin/dash-displayfeature-compat  u:object_r:dash_displayfeature_compat_exec:s0
