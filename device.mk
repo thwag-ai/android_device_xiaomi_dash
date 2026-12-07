@@ -544,4 +544,6 @@ PRODUCT_COPY_FILES += \
 # Refresh-rate policy (LTPO/doze) and the displayfeature device-path shim.
 PRODUCT_PACKAGES += \
     DashRefreshRate \
-    dash-displayfeature-compat
+    dash-displayfeature-compat \
+    init.dash-displayfeature.rc \
+    init.dash-perf.rc

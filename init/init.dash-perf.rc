@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# MTK switches multi-gen LRU off in post-fs-data (init.mt6991.rc writes
+# /sys/kernel/mm/lru_gen/enabled n). Multi-gen LRU is the reclamation path that
+# keeps background apps resident instead of swapping them out, so it is turned
+# back on once that stage is over.
+#
+# Reference: Content-Creation-Club/AOSPA_device_xiaomi_dash, init.dash-system_ext.rc
+# ("Vendor disables MGLRU during post-fs-data; enable it after that stage").
+#
+# Check: cat /sys/kernel/mm/lru_gen/enabled  -> 0x0000 before, 0x0007 after.
+
+on boot
+    write /sys/kernel/mm/lru_gen/enabled 7

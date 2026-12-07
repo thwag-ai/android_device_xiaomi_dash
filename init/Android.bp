@@ -162,3 +162,10 @@ prebuilt_etc {
     sub_dir: "init",
     system_ext_specific: true,
 }
+
+prebuilt_etc {
+    name: "init.dash-perf.rc",
+    src: "init.dash-perf.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}
