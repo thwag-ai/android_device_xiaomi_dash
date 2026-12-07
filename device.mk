@@ -529,6 +529,24 @@ LUNARIS_PKG_TYPE := VANILLA-Community
 endif
 PRODUCT_SYSTEM_PROPERTIES += ro.lunaris.package.type=$(LUNARIS_PKG_TYPE)
 
+# --- Bluetooth: MTK A2DP and LE Audio offload ---------------------------------
+# These live in /system/build.prop on purpose: init rejects ro.bluetooth.* and
+# persist.bluetooth.* inside /vendor/build.prop, and vendor.prop is not wired
+# into any .mk in this tree. Without ro.bluetooth.a2dp_offload.supported the
+# stack never enables the MTK offload path, and without the capability list the
+# HAL advertises no codec set, so A2DP negotiation with some sinks fails while
+# HFP stays connected.
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.bluetooth.a2dp_offload.supported=true \
+    ro.bluetooth.leaudio_offload.supported=true \
+    bluetooth.ums_offload.cap=lc3-lhdcv5 \
+    persist.bluetooth.a2dp_offload.cap=sbc-aac-ldac-lhdcv3-lhdcv5-mihc \
+    persist.bluetooth.a2dp_offload.coex_buf_count=3 \
+    persist.bluetooth.a2dp_offload.disabled=false \
+    persist.bluetooth.a2dp_offload.mtk_coex=true \
+    persist.bluetooth.leaudio_offload.disabled=false \
+    persist.vendor.bluetooth.leaudio_mode=ums-cg
+
 
 # ANGLE-Treiber-APK (com.android.angle). GraphicsEnvironment.getAnglePackageName()
 # sucht per Intent-Filter android.app.action.ANGLE_FOR_ANDROID danach; fehlt das
