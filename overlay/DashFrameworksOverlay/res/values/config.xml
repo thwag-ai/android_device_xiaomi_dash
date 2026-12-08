@@ -189,7 +189,6 @@
         <item>54139</item>
         <item>63252</item>
         <item>65535</item>
-        <item>65535</item>
     </integer-array>
 
     <!-- Array of desired screen brightness in nits corresponding to the lux values
@@ -245,7 +244,6 @@
                 <item>2458.98</item>
                 <item>2891.4</item>
                 <item>3378.05</item>
-                <item>3500.0</item>
                 <item>3500.0</item>
             </array>
 
