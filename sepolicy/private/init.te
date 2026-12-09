@@ -17,3 +17,14 @@ allow platform_app dash_revchg_prop:file { getattr open read map };
 
 allow init dash_revchg_prop:property_service set;
 allow init dash_revchg_prop:file { getattr open read map };
+
+# The reverse charging screen reads the charger state directly instead of a summary:
+# voltage and current from the usb power supply, the state of charge and the battery
+# temperature from the battery supply, the charger temperature from thermal_zone1 and
+# the port role from the Type-C class.
+allow platform_app sysfs_batteryinfo:dir search;
+allow platform_app sysfs_batteryinfo:file { getattr open read };
+allow platform_app sysfs_therm:dir search;
+allow platform_app sysfs_therm:file { getattr open read };
+allow platform_app sysfs_usb_nonplat:dir search;
+allow platform_app sysfs_usb_nonplat:file { getattr open read };
