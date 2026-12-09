@@ -20,3 +20,10 @@ allow vendor_mi_thermald sysfs_devices_system_cpu:file rw_file_perms;
 
 allow vendor_mi_thermald thermal_core_data_file:dir rw_dir_perms;
 allow vendor_mi_thermald thermal_core_data_file:file create_file_perms;
+
+# The reverse charging screen shows the charger temperature next to the battery one.
+# sysfs_therm is a vendor type, so the rule cannot live in the system_ext policy.
+allow system_app sysfs_therm:dir search;
+allow platform_app sysfs_therm:dir search;
+allow system_app sysfs_therm:file { getattr open read };
+allow platform_app sysfs_therm:file { getattr open read };

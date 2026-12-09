@@ -174,5 +174,5 @@ prebuilt_etc {
     name: "init.dash-revchg.rc",
     src: "init.dash-revchg.rc",
     relative_install_path: "init",
-    vendor: true,
+    system_ext_specific: true,
 }
