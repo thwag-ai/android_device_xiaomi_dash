@@ -11,17 +11,24 @@
 # vendor USB HAL stubs out resetUsbPort() with Status::NOT_SUPPORTED, so
 # "back to dual" is not reachable through UsbPort. init holds the write grant on
 # sysfs_usb_nonplat (port_type), system_app holds the set grant on system_prop
-# (sys.dash.revchg). So the split is: a privileged component decides, init
-# writes the hardware.
+# (persist.sys.dash.revchg). So the split is: a privileged component decides,
+# init writes the hardware.
 #
-#   1 = dual (default, the port may source)
-#   0 = sink (the port never sources, charging and data are unaffected)
+#   persist.sys.dash.revchg = 1 (default) -> dual, the port may source
+#   persist.sys.dash.revchg = 0           -> sink, the port never sources;
+#                                            charging the phone and data are
+#                                            unaffected
+#
+# The setting is persistent on purpose: a user who turns reverse charging off
+# expects a device plugged in later not to start charging, not just the one that
+# is attached right now. The boot rule therefore only has to restore the "off"
+# case; without the property the port keeps its dual default.
 
-on boot
-    setprop sys.dash.revchg 1
+on boot && property:persist.sys.dash.revchg=0
+    write /sys/class/typec/port0/port_type sink
 
-on property:sys.dash.revchg=1
+on property:persist.sys.dash.revchg=1
     write /sys/class/typec/port0/port_type dual
 
-on property:sys.dash.revchg=0
+on property:persist.sys.dash.revchg=0
     write /sys/class/typec/port0/port_type sink
