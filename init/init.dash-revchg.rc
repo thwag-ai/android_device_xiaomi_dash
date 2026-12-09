@@ -10,25 +10,45 @@
 # What is missing is a way to stop it. The kernel has no OTG timeout, and the
 # vendor USB HAL stubs out resetUsbPort() with Status::NOT_SUPPORTED, so
 # "back to dual" is not reachable through UsbPort. init holds the write grant on
-# sysfs_usb_nonplat (port_type), system_app holds the set grant on system_prop
-# (persist.sys.dash.revchg). So the split is: a privileged component decides,
-# init writes the hardware.
+# sysfs_usb_nonplat (port_type) and on sysfs_batteryinfo (the usb power supply),
+# so the split is: a privileged component decides, init writes the hardware.
 #
-#   persist.sys.dash.revchg = 1 (default) -> dual, the port may source
-#   persist.sys.dash.revchg = 0           -> sink, the port never sources;
-#                                            charging the phone and data are
-#                                            unaffected
+#   persist.sys.dash.revchg      1 (default) -> dual, the port may source
+#                                0           -> sink, the port never sources;
+#                                              charging the phone and data are
+#                                              unaffected
 #
-# The setting is persistent on purpose: a user who turns reverse charging off
+#   persist.sys.dash.revchg_fast 0 (default) -> plain 5 V
+#                                1           -> advertise a 9 V source PDO
+#
+# The fast tier is Xiaomi's RQC. Measured on the device with a PD-capable sink
+# attached: revchg_bcl=1 plus reverse_quick_charge=1 raises VBUS from 4.999 V to
+# 8.24 V, and clearing both returns it to 4.999 V. The kernel gates it itself
+# (rqc_conditon_check requires SoC above 30 percent, battery temperature at or
+# above 0 C, board below 40 C and no typec burn flag), so userspace only asks.
+#
+# Both settings are persistent on purpose: a user who turns reverse charging off
 # expects a device plugged in later not to start charging, not just the one that
-# is attached right now. The boot rule therefore only has to restore the "off"
-# case; without the property the port keeps its dual default.
+# is attached right now. The boot rules therefore only restore the non-default
+# cases; without the properties the port keeps its dual, 5 V behaviour.
 
 on boot && property:persist.sys.dash.revchg=0
     write /sys/class/typec/port0/port_type sink
+
+on boot && property:persist.sys.dash.revchg_fast=1
+    write /sys/class/power_supply/usb/revchg_bcl 1
+    write /sys/class/power_supply/usb/reverse_quick_charge 1
 
 on property:persist.sys.dash.revchg=1
     write /sys/class/typec/port0/port_type dual
 
 on property:persist.sys.dash.revchg=0
     write /sys/class/typec/port0/port_type sink
+
+on property:persist.sys.dash.revchg_fast=1
+    write /sys/class/power_supply/usb/revchg_bcl 1
+    write /sys/class/power_supply/usb/reverse_quick_charge 1
+
+on property:persist.sys.dash.revchg_fast=0
+    write /sys/class/power_supply/usb/reverse_quick_charge 0
+    write /sys/class/power_supply/usb/revchg_bcl 0

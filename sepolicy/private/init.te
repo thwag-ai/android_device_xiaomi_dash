@@ -5,3 +5,15 @@
 # through the stock battery driver at user shutdown.
 allow init sysfs_batteryinfo:dir search;
 allow init sysfs_batteryinfo:file { open write };
+
+# Reverse charging switch. SystemUI runs as platform_app on this device
+# (uid u0_a299, not system_app), so the system_app grant on system_prop
+# does not cover it; init reads the value and writes the Type-C port type
+# and the RQC nodes.
+type dash_revchg_prop, property_type;
+
+allow platform_app dash_revchg_prop:property_service set;
+allow platform_app dash_revchg_prop:file { getattr open read map };
+
+allow init dash_revchg_prop:property_service set;
+allow init dash_revchg_prop:file { getattr open read map };
