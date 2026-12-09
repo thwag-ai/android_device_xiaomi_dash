@@ -1,0 +1,27 @@
+# Reverse wired charging control.
+#
+# The Type-C port runs in "dual" mode by default: with a sink attached and no
+# source present the TCPC reports Attached.SRC, tcpci_source_vbus() raises
+# TCP_NOTIFY_SOURCE_VBUS, and extcon-mtk-usb enables the mt6379-usb-otg-vbus
+# regulator. The phone therefore supplies 5 V on its own, without any write from
+# userspace. Measured on the device: power_role=source, otg_enable=1,
+# VBUS 5.011 V, headphones charging.
+#
+# What is missing is a way to stop it. The kernel has no OTG timeout, and the
+# vendor USB HAL stubs out resetUsbPort() with Status::NOT_SUPPORTED, so
+# "back to dual" is not reachable through UsbPort. init holds the write grant on
+# sysfs_usb_nonplat (port_type), system_app holds the set grant on system_prop
+# (sys.dash.revchg). So the split is: a privileged component decides, init
+# writes the hardware.
+#
+#   1 = dual (default, the port may source)
+#   0 = sink (the port never sources, charging and data are unaffected)
+
+on boot
+    setprop sys.dash.revchg 1
+
+on property:sys.dash.revchg=1
+    write /sys/class/typec/port0/port_type dual
+
+on property:sys.dash.revchg=0
+    write /sys/class/typec/port0/port_type sink

@@ -224,6 +224,7 @@ PRODUCT_PACKAGES += \
     init.cgroup.rc \
     init.connectivity.common.rc \
     init.connectivity.rc \
+    init.dash-revchg.rc \
     init.esim.rc \
     init.fingerprint.rc \
     init.mi_thermald.rc \
