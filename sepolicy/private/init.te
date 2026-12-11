@@ -6,23 +6,12 @@
 allow init sysfs_batteryinfo:dir search;
 allow init sysfs_batteryinfo:file { open write };
 
-# Reverse charging switch. SystemUI runs as platform_app on this device
-# (uid u0_a299, not system_app), so the system_app grant on system_prop
-# does not cover it; init reads the value and writes the Type-C port type
-# and the RQC nodes.
-# A persist.sys.* property is system-owned and internal, so it needs the owner and
-# scope attributes the neverallow rules check for; a bare property_type fails
-# treble_sysprop_neverallow.
-system_internal_prop(dash_revchg_prop)
-
-# Settings runs as system_app (uid 1000), SystemUI as platform_app; both own a switch.
-allow system_app dash_revchg_prop:property_service set;
-allow system_app dash_revchg_prop:file { getattr open read map };
-allow platform_app dash_revchg_prop:property_service set;
-allow platform_app dash_revchg_prop:file { getattr open read map };
-
-allow init dash_revchg_prop:property_service set;
-allow init dash_revchg_prop:file { getattr open read map };
+# Reverse charging switch. The state lives in sys.dash.revchg, which keeps the
+# default system_prop label; system_app already carries set_prop(system_app,
+# system_prop) (system/sepolicy/private/system_app.te), so Settings can write it
+# and system_server was granted the same right for the watchdog. No custom
+# property type: a private one needed system_internal_prop(), whose neverallow
+# forbids exactly the non-coredomain file access this design would have used.
 
 # The reverse charging screen reads the charger state directly instead of a summary:
 # voltage and current from the usb power supply, the state of charge and the battery

@@ -76,8 +76,18 @@ on property:sys.dash.revchg=1
     write /sys/class/power_supply/usb/revchg_bcl 1
     write /sys/class/power_supply/usb/reverse_quick_charge 1
 
+# Disarm the fast tier as well, not just the port.
+#
+# The kernel now keeps reverse_quick_charge across plug-out (cc64fc4), which is
+# what makes the tier survive a switch-on. The flip side: leaving the request
+# set after the switch goes off means the next partner can be offered 9 V or
+# 15 V while the switch reads "off" - and at the dual rest state the direction
+# is decided by whichever end wins the attach. A reviewer flagged exactly this
+# on 2026-12-11. Clearing it here closes that window.
 on property:sys.dash.revchg=0
     write /sys/class/typec/port0/port_type dual
+    write /sys/class/power_supply/usb/reverse_quick_charge 0
+    write /sys/class/power_supply/usb/revchg_bcl 0
 
 on property:persist.sys.dash.revchg_fast=1
     write /sys/class/power_supply/usb/revchg_bcl 1

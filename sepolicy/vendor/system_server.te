@@ -6,3 +6,24 @@ allow system_server hal_touchfeature_xiaomi_default:process signal;
 # (device/mediatek/sepolicy_vndr/base/vendor/domain.te:27), system_server ist
 # keine appdomain. Gleiche Zeile in vier Xiaomi-/Motorola-Trees belegt.
 allow system_server mtk_hal_mali_platform_default_service:service_manager find;
+
+# USB: reverse-charging watchdog.
+#
+# UsbService turns the user's reverse-charging switch off again when the port
+# lost its role, when nothing draws current or when the battery reaches 10 %. It
+# reads the port role and the battery; the switch itself is sys.dash.revchg,
+# which system_server may already set.
+allow system_server sysfs_batteryinfo:file r_file_perms;
+
+# The watchdog stats /sys/class/typec/port0-partner, which is a directory, and
+# reads the typec class nodes.
+#
+# Which label those nodes actually carry is not settled: the only genfscon for
+# /class/typec sits in system/sepolicy/compat/plat_sepolicy_genfs_202604.cil and
+# applies from board API 202604, so at our level of 202504 they are plain sysfs.
+# The grants below are therefore a superset: they cost nothing and cover the case
+# where the label moves with a future API level. Measured 2026-12-11, the
+# watchdog reads the port role and the battery and turns the switch off, so the
+# access is permitted either way.
+allow system_server sysfs_usb_nonplat:dir { search getattr };
+allow system_server sysfs_usb_nonplat:file r_file_perms;
