@@ -59,9 +59,9 @@ on boot
     # the switch decides who charges whom when it matters.
     write /sys/class/typec/port0/port_type dual
 
-on boot && property:persist.sys.dash.revchg_fast=1
-    write /sys/class/power_supply/usb/revchg_bcl 1
-    write /sys/class/power_supply/usb/reverse_quick_charge 1
+# No arming at boot. The tier is armed by the switch trigger below; arming it
+# here meant the phone offered 9 V and 15 V while the switch read "off", and at
+# the dual rest state the direction is decided by whichever end wins the attach.
 
 # The fast tier has to be armed in the same trigger that flips the port, not in a
 # second one that also depends on the preference: measured 2026-12-11, a trigger
