@@ -530,6 +530,11 @@ LUNARIS_PKG_TYPE := VANILLA-Community
 endif
 PRODUCT_SYSTEM_PROPERTIES += ro.lunaris.package.type=$(LUNARIS_PKG_TYPE)
 
+# --- Maintainer in Settings -> About phone -----------------------------------
+# ParanoidMaintainerPreferenceController reads ro.lunaris.maintainer; without it
+# the field stays empty on a build we hand out.
+PRODUCT_SYSTEM_PROPERTIES += ro.lunaris.maintainer=thwag
+
 # --- Bluetooth: MTK A2DP and LE Audio offload ---------------------------------
 # These live in /system/build.prop on purpose: init rejects ro.bluetooth.* and
 # persist.bluetooth.* inside /vendor/build.prop, and vendor.prop is not wired
