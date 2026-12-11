@@ -1,66 +1,83 @@
 # Reverse wired charging control.
 #
-# The Type-C port runs in "dual" mode by default: with a sink attached and no
-# source present the TCPC reports Attached.SRC, tcpci_source_vbus() raises
-# TCP_NOTIFY_SOURCE_VBUS, and extcon-mtk-usb enables the mt6379-usb-otg-vbus
-# regulator. The phone therefore supplies 5 V on its own, without any write from
-# userspace. Measured on the device: power_role=source, otg_enable=1,
-# VBUS 5.011 V, headphones charging.
+# The user's model: reverse charging is OFF by default, is switched on for the
+# device that is attached right now, and returns to OFF when that device is
+# unplugged. The port therefore has exactly two states, and neither is a race:
 #
-# What is missing is a way to stop it, and a way to make that choice stick.
+#   sys.dash.revchg  0 / unset -> dual    DRP: the port negotiates. A charger, a
+#                                         PC and any USB-C accessory work, and so
+#                                         does data. A second phone can win the
+#                                         attach and charge this one - that is the
+#                                         resting behaviour, chosen on 2026-12-10
+#                                         because a sink-only port cannot power a
+#                                         USB-C headset or a dongle.
+#                 1           -> source  Try.SRC: the phone offers itself as the
+#                                         source, but still yields to a real
+#                                         charger.
 #
-# Two components write /sys/class/typec/port0/port_type:
+# Why not "dual": with dual both ends are DRP and the direction is decided by
+# whoever wins the attach. Measured 2026-12-10: with reverse charging on and a
+# second phone attached, the X8 was charged (-0.53 to -0.77 A on the battery)
+# until the master switch was toggled, which forced a re-negotiation and made the
+# X8 win. "dual" cannot express "I want to charge this device".
 #
-#   init      this file, on a property change - the immediate reaction
-#   the HAL   hardware/mediatek/aidl/usb/Usb.cpp - port owner
+# The property is deliberately NOT persistent: after a reboot the port is dual,
+# which is the default the user asked for.
 #
-# The HAL used to reset the port to "dual" unconditionally in switchMode() and in
-# its typec uevent handler. A write of "sink" makes the partner disappear for a
-# few milliseconds, the handler then saw a port without a partner and wrote
-# "dual" back - measured 4 ms after the sink write, followed by TrySNK and
-# Attached.SRC, so the port sourced again. That is why turning reverse charging
-# off only worked by luck.
+# Two components keep the two states honest:
 #
-# Usb.cpp now calls switchToDrpUnlessSink() instead: an explicit "sink" is a
-# statement that the port never supplies power and is left alone, while "source"
-# and "dual" stay transient. No property and no kernel change are involved - the
-# HAL already reads and writes port_type, and mtk_hal_usb cannot read
-# vendor_default_prop (it is not a vendor_domain).
+#   init            this file - translates the property into the port
+#   the watchdog    UsbService (system_server) - turns the property off again when
+#                   nothing is attached, when the battery drops below 10 %, when a
+#                   real charger supplies the phone (measured at the cell, not at
+#                   usb/current_now), or when the port keeps losing the role to a
+#                   partner that supplies only a token current
 #
-#   persist.sys.dash.revchg      1 (default) -> dual, the port may source
-#                                0           -> sink, the port never sources;
-#                                              charging the phone and data are
-#                                              unaffected
+# The HAL (hardware/mediatek/aidl/usb/Usb.cpp) only touches port_type, and it
+# leaves a pinned source alone on detach: the detach happens during the
+# renegotiation the role write itself triggers.
+#
+# The fast tier is Xiaomi's RQC and stays a persistent preference, so the next
+# device gets it immediately:
 #
 #   persist.sys.dash.revchg_fast 0 (default) -> plain 5 V
-#                                1           -> advertise a 9 V source PDO
+#                                1           -> advertise a 9 V source PDO next
+#                                              to the 15 V tier the kernel offers
+#                                              when the charge pump can reach it
 #
-# The fast tier is Xiaomi's RQC. Measured on the device with a PD-capable sink
-# attached: revchg_bcl=1 plus reverse_quick_charge=1 raises VBUS from 4.999 V to
-# 8.24 V, and clearing both returns it to 4.999 V. The kernel gates it itself
-# (rqc_conditon_check requires SoC above 30 percent, battery temperature at or
-# above 0 C, board below 40 C and no typec burn flag), so userspace only asks.
-# Measured 2026-12-10 from the battery side: 4.32 V at 2.05-2.52 A is 9.7 W at
-# 9 V against 7.0 W on the 5 V path. usb/current_now reads a constant 238 mA in
-# the source direction and must not be used to judge this.
-#
-# Both settings are persistent on purpose: a user who turns reverse charging off
-# expects a device plugged in later not to start charging, not just the one that
-# is attached right now. The boot rules therefore only restore the non-default
-# cases; without the properties the port keeps its dual, 5 V behaviour.
+# The kernel gates the fast tier itself (rqc_conditon_check requires SoC above
+# 30 percent, battery temperature at or above 0 C, board below 40 C and no typec
+# burn flag), so userspace only asks. Measured 2026-12-10 from the battery side:
+# 4.32 V at 2.05-2.52 A is 9.7 W at 9 V against 7.0 W on the 5 V path.
+# usb/current_now reads a constant 238 mA in the source direction and must not be
+# used to judge this.
 
-on boot && property:persist.sys.dash.revchg=0
-    write /sys/class/typec/port0/port_type sink
+on boot
+    # The default is off. dual, not sink: a sink-only port cannot power a
+    # digital USB-C headset or a dongle, because those need the phone as host.
+    # dual keeps every accessory working and lets the direction be negotiated;
+    # the switch decides who charges whom when it matters.
+    write /sys/class/typec/port0/port_type dual
 
 on boot && property:persist.sys.dash.revchg_fast=1
     write /sys/class/power_supply/usb/revchg_bcl 1
     write /sys/class/power_supply/usb/reverse_quick_charge 1
 
-on property:persist.sys.dash.revchg=1
-    write /sys/class/typec/port0/port_type dual
+# The fast tier has to be armed in the same trigger that flips the port, not in a
+# second one that also depends on the preference: measured 2026-12-11, a trigger
+# carrying two property conditions did not run, so the tier was never armed and
+# the port stayed at 5 V although everything else was in place. The kernel gates
+# the tier itself (rqc_status_check: partner, SoC above 30 percent, board below
+# 40 C, no burn flag) and picks the 9 V/1 A PDO while the screen is on, so arming
+# it unconditionally is safe; turning the preference off while the switch is on
+# still drops it through the trigger below.
+on property:sys.dash.revchg=1
+    write /sys/class/typec/port0/port_type source
+    write /sys/class/power_supply/usb/revchg_bcl 1
+    write /sys/class/power_supply/usb/reverse_quick_charge 1
 
-on property:persist.sys.dash.revchg=0
-    write /sys/class/typec/port0/port_type sink
+on property:sys.dash.revchg=0
+    write /sys/class/typec/port0/port_type dual
 
 on property:persist.sys.dash.revchg_fast=1
     write /sys/class/power_supply/usb/revchg_bcl 1
@@ -69,3 +86,4 @@ on property:persist.sys.dash.revchg_fast=1
 on property:persist.sys.dash.revchg_fast=0
     write /sys/class/power_supply/usb/reverse_quick_charge 0
     write /sys/class/power_supply/usb/revchg_bcl 0
+
