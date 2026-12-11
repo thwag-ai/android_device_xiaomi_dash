@@ -37,13 +37,17 @@
 # leaves a pinned source alone on detach: the detach happens during the
 # renegotiation the role write itself triggers.
 #
-# The fast tier is Xiaomi's RQC and stays a persistent preference, so the next
-# device gets it immediately:
+# The fast tier is Xiaomi's RQC, and the switch is the only thing that arms it:
 #
-#   persist.sys.dash.revchg_fast 0 (default) -> plain 5 V
-#                                1           -> advertise a 9 V source PDO next
-#                                              to the 15 V tier the kernel offers
-#                                              when the charge pump can reach it
+#   sys.dash.revchg 1 -> revchg_bcl 1, reverse_quick_charge 1: advertise a 9 V
+#                        source PDO next to the 15 V tier the kernel offers when
+#                        the charge pump can reach it
+#   sys.dash.revchg 0 -> both cleared
+#
+# There is no arming trigger that does not also carry the switch. A trigger on
+# persist.sys.dash.revchg_fast used to do that at boot, so the phone offered 9 V
+# and 15 V while the switch read "off" - removed on 2026-12-11. A device that is
+# plugged in while the switch is off must never be offered the fast tier.
 #
 # The kernel gates the fast tier itself (rqc_conditon_check requires SoC above
 # 30 percent, battery temperature at or above 0 C, board below 40 C and no typec
@@ -89,10 +93,9 @@ on property:sys.dash.revchg=0
     write /sys/class/power_supply/usb/reverse_quick_charge 0
     write /sys/class/power_supply/usb/revchg_bcl 0
 
-on property:persist.sys.dash.revchg_fast=1
-    write /sys/class/power_supply/usb/revchg_bcl 1
-    write /sys/class/power_supply/usb/reverse_quick_charge 1
-
+# Nothing arms the tier from here any more. This trigger only disarms, which is
+# the safe direction: a leftover request from an earlier boot is cleared before a
+# partner can see it, and it can never turn the fast tier on by itself.
 on property:persist.sys.dash.revchg_fast=0
     write /sys/class/power_supply/usb/reverse_quick_charge 0
     write /sys/class/power_supply/usb/revchg_bcl 0
