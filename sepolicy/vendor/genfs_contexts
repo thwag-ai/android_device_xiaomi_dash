@@ -67,6 +67,11 @@ genfscon proc /tp_lockdown_info u:object_r:vendor_proc_tp_lockdown:s0
 genfscon sysfs /devices/virtual/touch/touch_dev u:object_r:vendor_sysfs_touch:s0
 
 # USB
+# The class view of the typec port, which is what system_server and the
+# Settings screen read: /sys/class/typec/port0/power_role and port_type.
+# Without this the node falls back to plain sysfs, which system_server may
+# list but not read, and every role read returns null.
+genfscon sysfs /class/typec u:object_r:sysfs_usb_nonplat:s0
 genfscon sysfs /devices/platform/soc/soc:rt-pd-manager/typec/port0 u:object_r:sysfs_usb_nonplat:s0
 genfscon sysfs /devices/platform/rt-pd-manager/typec/port0 u:object_r:sysfs_usb_nonplat:s0
 genfscon sysfs /devices/platform/rt-pd-manager/typec/port0/data_role u:object_r:sysfs_usb_nonplat:s0
