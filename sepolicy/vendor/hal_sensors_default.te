@@ -20,3 +20,9 @@ r_dir_file(hal_sensors_default, vendor_sysfs_touch)
 get_prop(hal_sensors_default, vendor_displayfeature_prop)
 
 allow hal_sensors_default dmabuf_system_secure_heap_device:chr_file { read open };
+
+# The light calibration service sets properties at runtime (denied property_socket
+# write on the device, pid 1627), reads persist.vendor.sensor.* and scans /dev/input.
+allow hal_sensors_default property_socket:sock_file write;
+get_prop(hal_sensors_default, vendor_default_prop)
+allow hal_sensors_default input_device:dir r_dir_perms;
